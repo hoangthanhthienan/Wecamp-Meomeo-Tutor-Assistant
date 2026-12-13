@@ -1,93 +1,71 @@
 # Architecture
 
-## Overview
+The design below follows the tutor workflow document. The current code provides a React/Express skeleton and a database health check through Prisma and Supabase PostgreSQL; business modules and authentication remain to be implemented. API details are in [api-contract.md](api-contract.md).
 
-The application uses a client-server architecture. The client never connects to Supabase with a secret key.
+## Application structure
 
-```text
-React client (Vite, port 5173)
-  -> GET /health
-       -> Vite development proxy
-            -> Express server (port 4000)
-                 -> Prisma Client and PostgreSQL driver
-                      -> Supabase PostgreSQL
+A React client communicates with one Express backend and a Supabase database. The diagram shows the intended request flow.
+
+```mermaid
+flowchart TD
+    UI["React + Vite: tutor and student/parent interface"]
+    API["API client: send requests and receive results"]
+    R["Express routes: check access and validate input"]
+    C["Controllers: handle requests and return responses"]
+    S["Services: manage schedules, attendance and tuition"]
+    D["Prisma: retrieve and save records"]
+    DB[("Supabase PostgreSQL")]
+    UI --> API
+    API --> R
+    R --> C
+    C --> S
+    S --> D
+    D --> DB
 ```
 
-## Client
+| Layer | Responsibility |
+| --- | --- |
+| Frontend | Calendar, forms, lists, reports, API calls, and loading/error states |
+| Routes and middleware | Route requests, validate input, authenticate users, and check permissions |
+| Controllers | Translate validated requests and service results into HTTP responses |
+| Services | Scheduling, attendance, tuition calculations, booking approval, and reporting |
+| Database access | Prisma queries and atomic writes; no HTTP response handling |
 
-- Location: `frontend/`
-- Technology: React, TypeScript, Vite
-- Responsibility: Render the user interface and call backend APIs.
-- Development URL: `http://localhost:5173`
+The health check already uses routes, a controller, and a service. `backend/src/app.ts` registers middleware/routes, while `backend/src/server.ts` starts the server. Business modules will follow the same organization; Prisma is configured in `backend/src/config/prisma.ts`.
 
-The client calls `/health`. During local development, Vite proxies this request to the server origin in `frontend/.env`.
+## Module boundaries
 
-## Server
+| Module | Records it manages | Used by |
+| --- | --- | --- |
+| Access | Login, token refresh/logout, invited registration, roles, and student access links | Every protected endpoint |
+| Students | Student profile, parent contact, default rate, active status | Scheduling, tuition, portal |
+| Scheduling | Individual sessions, available slots, booking requests, make-up links | Calendar, attendance |
+| Attendance | Presence and per-session feedback | Tuition and progress reports |
+| Finance | Manual payments and monthly fee breakdowns | Dashboard, fee reports, portal |
+| Reporting | Read-only attendance, progress, and fee summaries | Dashboard, search, reports |
 
-- Location: `backend/`
-- Technology: Node.js, Express, TypeScript
-- Development URL: `http://localhost:4000`
-- Responsibility: Provide REST APIs and own access to Supabase PostgreSQL.
+A session belongs directly to a student. Class grouping is an optional extension, not a prerequisite for scheduling or billing.
 
-The server code is organized by responsibility:
+## Data flow and consistency
 
-```text
-backend/src/
-  config/       # environment validation and Prisma client
-  controllers/  # request and response handling
-  routes/       # API route definitions
-  services/     # database and business operations
-```
+1. Scheduling creates a session and copies the student's current rate into its immutable `unitPrice`.
+2. Attendance records whether the student attended and stores feedback for that session.
+3. Finance calculates charges from attended sessions using their saved prices, then subtracts recorded payments.
+4. Calendar, dashboard, reports, and the portal read the same session, attendance, and payment data.
 
-Current endpoint:
+Overlap checks and booking approval must run atomically with session creation. Attendance is unique per session. Archived students retain their history. Detailed write boundaries and migration requirements are listed in the API contract.
 
-| Method | Path | Success response | Purpose |
-| --- | --- | --- | --- |
-| GET | `/health` | `200 { status: "ok", database: "connected" }` | Verify Express can query Supabase PostgreSQL through Prisma. |
+## Authentication and authorization
 
-When Supabase is unavailable, the endpoint returns `503` with `database: "unavailable"`.
+React submits login credentials to Express and receives an access/refresh token pair. Protected API calls send the access token as a Bearer token. Authentication middleware verifies the token; authorization then checks the server-managed role and linked student records before the controller runs.
 
-## Environment configuration
+Students/parents register through a tutor invitation; tutor accounts are provisioned separately. Refresh rotates the refresh token, and logout revokes the refresh session. Authentication provider integration and token/session storage are not implemented yet. Endpoint details are in [api-contract.md](api-contract.md#2-authentication-and-permissions).
 
-Copy the example files before running the application:
+## Runtime
 
-```sh
-Copy-Item frontend/.env.example frontend/.env
-Copy-Item backend/.env.example backend/.env
-```
-
-`backend/.env` requires `DATABASE_URL`, a Supabase PostgreSQL Session pooler connection string. It is ignored by Git because it contains the database password. It must never be added to `frontend/.env` or committed.
-
-## Database migration
-
-`backend/prisma/schema.prisma` is the source of truth for application tables and relations. Prisma Client is generated into `backend/src/generated/prisma/` and is ignored by Git.
-
-When the team agrees on a model, add it to `schema.prisma`, then run:
-
-```sh
-npm run db:migrate -w backend
-```
-
-This applies the migration to the configured development database and creates a committed file in `backend/prisma/migrations/`. Use `npm run db:deploy -w backend` in a deployment environment to apply already-committed migrations. Do not create application tables manually in the Supabase dashboard.
-
-## Local development
-
-Use Node.js 26 and npm.
-
-```sh
-npm ci
-npm run dev
-```
-
-`npm run dev` starts both the React client and Express server.
-
-Useful commands:
-
-```sh
-npm run dev:frontend
-npm run dev:backend
-npm run build
-npm run lint
-npm run prisma:generate -w backend
-npm run db:migrate -w backend
-```
+- The backend verifies identity, role, and student ownership on each protected request. Hiding frontend controls does not enforce access.
+- Database credentials stay on the server.
+- Local frontend: `http://localhost:5173`; backend: `http://localhost:4000` by default. See [README.md](../README.md) for commands.
+- Vite currently proxies only `/health`. Business APIs require a new `/api` proxy or an explicit backend URL.
+- `/health` runs a database query through Prisma. Database models and versioned migrations belong in `backend/prisma/`; the schema currently has no application models.
+- For the proposed cloud demo, host the frontend and backend separately with persistent database storage; configure allowed frontend origins and environment variables. Deployment configuration is not present yet.
