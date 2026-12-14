@@ -7,6 +7,12 @@
 - Use `PascalCase` for types and classes.
 - Use `UPPER_SNAKE_CASE` for shared constants that do not change.
 
+## Branch conventions
+
+Use `<type>/<jira-task-id>-<short-use-case>` when the change has a Jira task, and `<type>/<short-use-case>` when it does not. Use lowercase `kebab-case` for the use case. Common types are `feat`, `fix`, `docs`, `refactor`, and `chore`.
+
+Examples: `feat/123-track-lesson-attendance`, `fix/456-correct-tuition-total`, `docs/update-review-process`.
+
 ## Commit conventions
 
 Use a short Conventional Commit message: `<type>: <summary>`. Common types are `feat`, `fix`, `docs`, `refactor`, and `chore`.
