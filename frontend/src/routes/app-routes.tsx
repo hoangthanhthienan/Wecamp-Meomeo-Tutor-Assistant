@@ -1,0 +1,53 @@
+import { Navigate, Route, Routes } from "react-router-dom";
+
+import { AuthLayout } from "../layouts/auth-layout";
+import { StudentLayout } from "../layouts/student-layout";
+import { TutorLayout } from "../layouts/tutor-layout";
+import { SignInPage } from "../pages/auth/sign-in";
+import { UiPlaygroundPage } from "../pages/playground/ui-playground";
+import { StatusPage } from "../pages/status-page";
+import { AttendancePage } from "../pages/tutor/attendance";
+import { CalendarPage } from "../pages/tutor/calendar";
+import { ClassesPage } from "../pages/tutor/classes";
+import { DashboardPage } from "../pages/tutor/dashboard";
+import { MessagesPage } from "../pages/tutor/messages";
+import { SettingsPage } from "../pages/tutor/settings";
+import { StudentsPage } from "../pages/tutor/students";
+import { TuitionPage } from "../pages/tutor/tuition";
+import { StudentBalancePage } from "../pages/student/balance";
+import { StudentSchedulePage } from "../pages/student/schedule";
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      {/* The landing page is a separate task. Until it exists, "/" opens the tutor app. */}
+      <Route index element={<Navigate to="/tutor/dashboard" replace />} />
+
+      <Route element={<AuthLayout />}>
+        <Route path="sign-in" element={<SignInPage />} />
+      </Route>
+
+      <Route path="tutor" element={<TutorLayout />}>
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<DashboardPage />} />
+        <Route path="classes" element={<ClassesPage />} />
+        <Route path="students" element={<StudentsPage />} />
+        <Route path="calendar" element={<CalendarPage />} />
+        <Route path="attendance" element={<AttendancePage />} />
+        <Route path="tuition" element={<TuitionPage />} />
+        <Route path="messages" element={<MessagesPage />} />
+        <Route path="settings" element={<SettingsPage />} />
+        <Route path="playground" element={<UiPlaygroundPage />} />
+        <Route path="status" element={<StatusPage />} />
+      </Route>
+
+      <Route path="student" element={<StudentLayout />}>
+        <Route index element={<Navigate to="schedule" replace />} />
+        <Route path="schedule" element={<StudentSchedulePage />} />
+        <Route path="balance" element={<StudentBalancePage />} />
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}

@@ -1,0 +1,80 @@
+import type { ButtonHTMLAttributes } from "react";
+
+import { cx } from "../../lib/cx";
+import type { SessionStatus } from "./calendar-types";
+import { Icon, type IconName } from "./icon";
+
+const SESSION_ICON: Record<SessionStatus, IconName | null> = {
+  scheduled: null,
+  present: "check",
+  absent: "x",
+  makeup: "repeat",
+  cancelled: "x",
+  pending: "clock",
+};
+
+const SESSION_LABEL: Record<SessionStatus, string> = {
+  scheduled: "Scheduled",
+  present: "Present",
+  absent: "Absent",
+  makeup: "Make-up session",
+  cancelled: "Cancelled",
+  pending: "Awaiting approval",
+};
+
+type SessionBlockProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  student: string;
+  time: string;
+  status?: SessionStatus;
+  subject?: string;
+  note?: string;
+  selected?: boolean;
+  compact?: boolean;
+  conflict?: boolean;
+};
+
+export function SessionBlock({
+  student,
+  time,
+  status = "scheduled",
+  subject,
+  note,
+  selected,
+  compact,
+  conflict,
+  className,
+  ...rest
+}: SessionBlockProps) {
+  const icon = SESSION_ICON[status];
+
+  return (
+    <button
+      type="button"
+      className={cx(
+        "pw-session",
+        `pw-session--${status}`,
+        compact && "pw-session--compact",
+        conflict && "pw-session--conflict",
+        selected && "is-selected",
+        className,
+      )}
+      aria-pressed={selected ? "true" : undefined}
+      aria-label={`${student}, ${time}, ${SESSION_LABEL[status]}${conflict ? ", overlaps another session" : ""}`}
+      {...rest}
+    >
+      <span className="pw-session__time pw-num">
+        {icon && <Icon name={icon} size={14} />}
+        <span>{time}</span>
+        {conflict && (
+          <span className="pw-session__conflict">
+            <Icon name="alert" size={14} />
+            <span>Overlap</span>
+          </span>
+        )}
+      </span>
+      <span className="pw-session__name">{student}</span>
+      {subject && <span className="pw-session__sub">{subject}</span>}
+      {note && <span className="pw-session__sub">{note}</span>}
+    </button>
+  );
+}
