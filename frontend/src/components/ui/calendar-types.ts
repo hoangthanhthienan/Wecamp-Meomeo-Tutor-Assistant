@@ -1,0 +1,20 @@
+export type SessionStatus =
+  | "scheduled"
+  | "present"
+  | "absent"
+  | "makeup"
+  | "cancelled"
+  | "pending";
+
+export type CalendarSession = {
+  id: string;
+  /** yyyy-mm-dd */
+  date: string;
+  /** HH:mm, 24-hour */
+  start: string;
+  /** HH:mm, 24-hour. Defaults to one hour after `start` in the week grid. */
+  end?: string;
+  student: string;
+  subject?: string;
+  status?: SessionStatus;
+};

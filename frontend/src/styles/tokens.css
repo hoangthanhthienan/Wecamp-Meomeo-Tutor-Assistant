@@ -1,0 +1,163 @@
+/* MeoDesk design system — generated from tokens.json */
+:root, [data-theme="light"] {
+  --paper: #fbf8f4; /* Page background behind everything in the tutor app. Text on it: `ink`, `ink-muted`, `accent-strong`. */
+  --surface: #ffffff; /* Cards, tables, inputs, popovers and the sidebar. Text on it: `ink`, `ink-muted`, `accent-strong`. */
+  --surface-sunken: #f3eee8; /* Recessed areas: table header rows, disabled fields, segmented-control track, calendar gutters. Text on it: `ink`, `ink-muted`. */
+  --ink: #2a1b18; /* Primary text, primary button fill, icons and the active nav marker. On `paper`, `surface`, `surface-sunken` and `accent-soft`. Warm near-black in light, warm off-white in dark. */
+  --ink-muted: #6a5851; /* Secondary text: captions, helper text, table column labels, placeholders. On `paper`, `surface`, `surface-sunken`. */
+  --line: #e6ded6; /* Decorative hairlines only: card edges, table row dividers, calendar grid. Never the only cue that a control exists; use `line-strong` for that. */
+  --line-strong: #8c7b74; /* Borders of inputs, selects, outlined buttons and checkboxes (3:1 or better on `paper` and `surface`). */
+  --accent: #c7b6f7; /* The one brand hue (lavender). Fills: button hover, selected nav item, today column, selected session, focus-adjacent highlights. Text on it: `on-accent`. */
+  --accent-strong: #5b3cc4; /* Accent as text or a thin mark: links, selected tab label, focus ring, chart line. Reads on `paper`, `surface`, `accent-soft` in both themes. */
+  --accent-soft: #efeafd; /* Quiet accent wash: selected row, hovered card, info callout, make-up session background. Text on it: `ink`, `accent-strong`. */
+  --on-accent: #2a1b18; /* Text and icons placed on an `accent` or `pop-*` fill. Stays dark in both themes. */
+  --scrim: #2a1b1880; /* Backdrop behind dialogs and drawers. Content on it is always inside a `surface` panel. */
+  --focus-ring: var(--accent-strong); /* Keyboard focus ring, 2px solid with 2px offset, on every interactive element. Meets 3:1 on `paper`, `surface` and `surface-sunken` in both themes. */
+  --success: #13694f; /* Status text and icon for Present, Paid, Completed. Always with a word or icon. On `success-soft` and `surface`. */
+  --success-soft: #e3f5ec; /* Background of a success badge or banner. */
+  --warning: #7a4e00; /* Status text and icon for Make-up owed, Partly paid, Needs attention. Always with a word or icon. On `warning-soft` and `surface`. */
+  --warning-soft: #fff0c2; /* Background of a warning badge or banner. */
+  --danger: #b3261e; /* Status text and icon for Absent, Unpaid, Overdue and destructive actions. Always with a word or icon. On `danger-soft` and `surface`. */
+  --danger-soft: #fde8e6; /* Background of a danger badge or banner. */
+  --pop-pink: #ffb3d1; /* Expressive fill for the landing page, onboarding and empty-state art only. Never in app chrome or data. Text on it: `on-accent`. */
+  --pop-peach: #f9cfc0; /* Expressive fill for the landing page and empty-state art, the logo backdrop. Text on it: `on-accent`. */
+  --pop-yellow: #ffe46b; /* Expressive fill for the landing page and empty-state art, stickers and highlights. Text on it: `on-accent`. */
+  --pop-mint: #cbf7b6; /* Expressive fill for the landing page and empty-state art. Text on it: `on-accent`. */
+  --pop-green: #2fd98b; /* Expressive fill for the landing page, large feature cards. Text on it: `on-accent`. */
+  --pop-rose: #cf8095; /* Wordmark colour and landing accents. Large text only (24px+) with `on-accent`; never body text. */
+  --shadow-sm: 0 1px 2px rgba(42,27,24,0.08); /* Resting cards that sit on `paper`, only when a hairline would not separate them. */
+  --shadow-md: 0 12px 32px rgba(42,27,24,0.12); /* Popovers, menus, dialogs, toasts. The only elevated layer in the app. */
+}
+[data-theme="dark"] {
+  --paper: #181210;
+  --surface: #241b18;
+  --surface-sunken: #110c0a;
+  --ink: #f6eee8;
+  --ink-muted: #b9a9a1;
+  --line: #3a2e29;
+  --line-strong: #8a7870;
+  --accent: #c7b6f7;
+  --accent-strong: #d3c6fb;
+  --accent-soft: #33294f;
+  --on-accent: #2a1b18;
+  --scrim: #000000b3;
+  --focus-ring: var(--accent-strong);
+  --success: #7dd3a8;
+  --success-soft: #16322a;
+  --warning: #f2c45a;
+  --warning-soft: #3a2c0c;
+  --danger: #ff9a92;
+  --danger-soft: #431b18;
+  --pop-pink: #ffb3d1;
+  --pop-peach: #f9cfc0;
+  --pop-yellow: #ffe46b;
+  --pop-mint: #cbf7b6;
+  --pop-green: #2fd98b;
+  --pop-rose: #cf8095;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.5);
+  --shadow-md: 0 12px 32px rgba(0,0,0,0.55);
+}
+:root {
+  --space-1: 4px; /* Icon-to-label gap, badge inner padding. */
+  --space-2: 8px; /* Gap between related controls, inline padding. */
+  --space-3: 12px; /* Control inner padding, list row gap. */
+  --space-4: 16px; /* Card padding (compact), form field gap. */
+  --space-5: 20px; /* Card padding (default). */
+  --space-6: 24px; /* Gap between cards, page gutters on mobile. */
+  --space-8: 32px; /* Gap between page sections, page gutters on desktop. */
+  --space-12: 48px; /* Large separations on empty states and the landing page. */
+  --space-16: 64px; /* Landing page section padding. */
+  --radius-sm: 4px; /* Checkboxes, small badges, calendar session blocks, day numbers. */
+  --radius-md: 6px; /* Buttons, inputs, selects, popovers, table container. */
+  --radius-lg: 10px; /* Cards, dialogs. */
+  --radius-xl: 14px; /* Landing feature cards and hero panels. */
+  --radius-pill: 999px; /* Status badges, count chips, switch tracks and avatars only. */
+  --control-sm: 32px; /* Height of compact buttons and table-row actions. */
+  --control-md: 44px; /* Default height of buttons, inputs, selects (44px touch target). */
+  --control-lg: 52px; /* Primary call-to-action on the landing page and sign-in. */
+  --sidebar-w: 248px; /* Width of the desktop sidebar. */
+  --content-max: 1120px; /* Maximum width of page content in the app. */
+  --font-sans: "Urbanist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Sour Gummy", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --text-display-xl: 900 64px/68px var(--font-display); /* Landing hero headline only. */
+  --text-display: 900 44px/50px var(--font-display); /* Landing section headings. */
+  --text-editorial: italic 900 44px/50px var(--font-display); /* Landing only: the emphasised words or second line of a display heading, set in Sour Gummy Black italic ("Teach more. Chase less."). */
+  --text-title: 700 28px/36px var(--font-sans); /* Page title in the app (one per page). */
+  --text-heading: 700 20px/28px var(--font-sans); /* Card and section headings. */
+  --text-subheading: 600 16px/24px var(--font-sans); /* Row titles, dialog subtitles, student names in lists. */
+  --text-body: 400 15px/22px var(--font-sans); /* Default text, table cells, form values. */
+  --text-body-sm: 400 13px/20px var(--font-sans); /* Helper text, secondary table cells. */
+  --text-label: 600 13px/16px var(--font-sans); /* Field labels, button text, badges, table column heads. */
+  --text-caption: 500 12px/16px var(--font-sans); /* Timestamps, calendar hour labels, fine print. Never below 12px. */
+}
+.display-xl {
+  font-family: var(--font-display);
+  font-size: 64px;
+  line-height: 68px;
+  font-weight: 900;
+  letter-spacing: -1px;
+}
+.display {
+  font-family: var(--font-display);
+  font-size: 44px;
+  line-height: 50px;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+}
+.editorial {
+  font-family: var(--font-display);
+  font-size: 44px;
+  line-height: 50px;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  font-style: italic;
+}
+.title {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+}
+.heading {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.subheading {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body-sm {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
