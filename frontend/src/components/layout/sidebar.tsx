@@ -7,12 +7,19 @@ import type { NavItem } from "./nav-items";
 
 type SidebarProps = {
   items: NavItem[];
+  brandTo?: string;
   settingsTo?: string;
   isOpen: boolean;
   onClose: () => void;
 };
 
-export function Sidebar({ items, settingsTo, isOpen, onClose }: SidebarProps) {
+export function Sidebar({
+  items,
+  brandTo = "/tutor/dashboard",
+  settingsTo,
+  isOpen,
+  onClose,
+}: SidebarProps) {
   return (
     <>
       <div
@@ -23,7 +30,7 @@ export function Sidebar({ items, settingsTo, isOpen, onClose }: SidebarProps) {
       <aside className={cx("layout-sidebar", isOpen && "layout-sidebar--open")}>
         <nav className="pw-nav" aria-label="Main">
           <div className="pw-nav__brand">
-            <Brand to="/tutor/dashboard" />
+            <Brand to={brandTo} />
           </div>
           <ul className="pw-nav__list">
             {items.map((item) => (

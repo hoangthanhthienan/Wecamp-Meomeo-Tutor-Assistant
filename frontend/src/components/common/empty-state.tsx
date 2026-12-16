@@ -15,7 +15,7 @@ function EmptyArt() {
   return (
     <svg
       className="pw-empty__art"
-      viewBox="0 0 160 112"
+      viewBox="-3 0 160 112"
       width={160}
       height={112}
       aria-hidden="true"
