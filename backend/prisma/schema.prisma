@@ -1,7 +1,7 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// MeoDesk — 22 application tables, based on the reviewed logical design.
+// Prisma 7.10.x. Supabase Auth is managed separately.
+// PostgreSQL-only checks, exclusion/partial unique indexes, RLS and the
+// app_users.id -> auth.users.id FK must be handled in the reviewed SQL migration.
 
 generator client {
   provider = "prisma-client"
@@ -10,4 +10,590 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+enum UserRole {
+  TUTOR
+  STUDENT
+  @@map("user_role")
+}
+
+enum StudentStatus {
+  ACTIVE
+  ARCHIVED
+  @@map("student_status")
+}
+
+enum ClassType {
+  FIXED_GROUP
+  FIXED_PRIVATE
+  FLEXIBLE_PRIVATE
+  COURSE
+  WORKSHOP
+  @@map("class_type")
+}
+
+enum ClassStatus {
+  DRAFT
+  PUBLISHED
+  COMPLETED
+  ARCHIVED
+  @@map("class_status")
+}
+
+enum TuitionPolicy {
+  FIXED_MONTHLY
+  PER_SCHEDULED_SESSION
+  PER_ATTENDED_SESSION
+  HOURLY
+  PER_BOOKED_SESSION
+  FIXED_COURSE_FEE
+  ONE_TIME_WORKSHOP_FEE
+  @@map("tuition_policy")
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+  @@map("invitation_status")
+}
+
+enum AccessType {
+  SELF
+  // GUARDIAN is deferred with the parent portal.
+  @@map("access_type")
+}
+
+enum LessonStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  @@map("lesson_status")
+}
+
+enum RosterMode {
+  CLASS_ROSTER
+  SELECTED_PARTICIPANTS
+  @@map("roster_mode")
+}
+
+enum AttendanceStatus {
+  PENDING
+  PRESENT
+  ABSENT
+  NO_SHOW
+  @@map("attendance_status")
+}
+
+enum PrepaidLedgerReason {
+  OPENING_BALANCE
+  MANUAL_CREDIT
+  LESSON_CONSUMPTION
+  REVERSAL
+  MANUAL_ADJUSTMENT
+  @@map("prepaid_ledger_reason")
+}
+
+enum BillStatus {
+  ISSUED
+  VOID
+  @@map("bill_status")
+}
+
+enum BillItemType {
+  SESSION
+  MONTHLY
+  COURSE
+  WORKSHOP
+  @@map("bill_item_type")
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  @@map("payment_method")
+}
+
+enum ConversationKind {
+  CLASS
+  DIRECT
+  @@map("conversation_kind")
+}
+
+enum AttachmentStatus {
+  UPLOADING
+  READY
+  ATTACHED
+  FAILED
+  DELETED
+  @@map("attachment_status")
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSED
+  FAILED
+  @@map("outbox_status")
+}
+
+// 01 — Identity and access
+model AppUser {
+  // Supplied by Supabase Auth; never generated independently.
+  id                String   @id @db.Uuid
+  fullName          String   @map("full_name") @db.VarChar(100)
+  role              UserRole
+  avatarPath        String?  @map("avatar_path")
+  bio               String?
+  credentialSummary String?  @map("credential_summary")
+  timeZone          String   @default("Asia/Ho_Chi_Minh") @map("time_zone") @db.VarChar(64)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  students          Student[]
+  classes           Class[]
+  studentAccess     StudentAccess[]
+  availabilitySlots TutorAvailabilitySlot[]
+  lessonSessions    LessonSession[]
+  pricingTerms      PricingTerm[]
+  ledgerEntries     PrepaidSessionLedger[]
+  billAdjustments   BillAdjustment[]
+  conversationMembers ConversationMember[]
+  messages          Message[]
+  attachments       MessageAttachment[]
+  notifications     Notification[]
+
+  @@map("app_users")
+}
+
+model Student {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tutorId     String        @map("tutor_id") @db.Uuid
+  fullName    String        @map("full_name") @db.VarChar(100)
+  phone       String?       @db.VarChar(30)
+  parentName  String?       @map("parent_name")
+  parentPhone String?       @map("parent_phone") @db.VarChar(30)
+  parentEmail String?       @map("parent_email") @db.VarChar(254)
+  status      StudentStatus @default(ACTIVE)
+  notes       String?
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tutor       AppUser @relation(fields: [tutorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  access      StudentAccess[]
+  invitations Invitation[]
+  enrollments Enrollment[]
+
+  @@index([tutorId, status])
+  @@map("students")
+}
+
+model StudentAccess {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String     @map("user_id") @db.Uuid
+  studentId  String     @map("student_id") @db.Uuid
+  accessType AccessType @map("access_type")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       AppUser @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  student    Student @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([userId, studentId])
+  @@index([studentId])
+  // Partial UNIQUE for SELF access per Student belongs in SQL migration.
+  @@map("student_access")
+}
+
+model Invitation {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  recipientEmail String           @map("recipient_email") @db.VarChar(254)
+  tokenHash      String           @unique @map("token_hash") @db.VarChar
+  status         InvitationStatus @default(PENDING)
+  expiresAt      DateTime         @map("expires_at") @db.Timestamptz(6)
+  acceptedAt     DateTime?        @map("accepted_at") @db.Timestamptz(6)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([studentId, status])
+  @@map("invitations")
+}
+
+// 02 — Classes, prices and enrollment
+model Class {
+  id                    String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tutorId               String        @map("tutor_id") @db.Uuid
+  name                  String        @db.VarChar(150)
+  subject               String?       @db.VarChar
+  description           String?
+  coverImagePath        String?       @map("cover_image_path")
+  classType             ClassType     @map("class_type")
+  tuitionPolicy         TuitionPolicy @map("tuition_policy")
+  capacity              Int?
+  selfEnrollmentEnabled Boolean       @default(false) @map("self_enrollment_enabled")
+  publicCode            String?       @unique @map("public_code") @db.VarChar(64)
+  plannedSessionCount   Int?          @map("planned_session_count")
+  status                ClassStatus   @default(DRAFT)
+  publishedAt           DateTime?     @map("published_at") @db.Timestamptz(6)
+  completedAt           DateTime?     @map("completed_at") @db.Timestamptz(6)
+  archivedAt            DateTime?     @map("archived_at") @db.Timestamptz(6)
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tutor              AppUser @relation(fields: [tutorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  pricingTerms       PricingTerm[]
+  enrollments        Enrollment[]
+  recurringSchedules RecurringSchedule[]
+  lessonSessions     LessonSession[]
+  // SQL partial uniqueness limits CLASS conversations to one per class.
+  conversations      Conversation[]
+
+  @@index([tutorId, status])
+  @@map("classes")
+}
+
+model PricingTerm {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  classId         String   @map("class_id") @db.Uuid
+  enrollmentId    String?  @map("enrollment_id") @db.Uuid
+  amount          BigInt
+  effectiveFrom   DateTime @map("effective_from") @db.Date
+  effectiveTo     DateTime? @map("effective_to") @db.Date
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  class      Class       @relation(fields: [classId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy  AppUser     @relation(fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([classId, effectiveFrom])
+  @@index([enrollmentId, effectiveFrom])
+  @@map("pricing_terms")
+}
+
+model Enrollment {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  classId          String    @map("class_id") @db.Uuid
+  studentId        String    @map("student_id") @db.Uuid
+  startsOn         DateTime  @map("starts_on") @db.Date
+  endsOn           DateTime? @map("ends_on") @db.Date
+  fixedFeeSnapshot BigInt?   @map("fixed_fee_snapshot")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  class        Class @relation(fields: [classId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  student      Student @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  pricingTerms PricingTerm[]
+  participants LessonParticipant[]
+  ledgerEntries PrepaidSessionLedger[]
+  bills        Bill[]
+  billItems    BillItem[]
+
+  @@index([classId, startsOn, endsOn])
+  @@index([studentId, classId])
+  @@map("enrollments")
+}
+
+// 03 — Scheduling and attendance
+model RecurringSchedule {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  classId         String    @map("class_id") @db.Uuid
+  weekday         Int       @db.SmallInt
+  startTime       DateTime  @map("start_time") @db.Time(6)
+  endTime         DateTime  @map("end_time") @db.Time(6)
+  startsOn        DateTime  @map("starts_on") @db.Date
+  endsOn          DateTime? @map("ends_on") @db.Date
+  occurrenceCount Int?      @map("occurrence_count")
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  class    Class @relation(fields: [classId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sessions LessonSession[]
+
+  @@index([classId, isActive])
+  @@map("recurring_schedules")
+}
+
+model TutorAvailabilitySlot {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tutorId   String   @map("tutor_id") @db.Uuid
+  startsAt  DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt    DateTime @map("ends_at") @db.Timestamptz(6)
+  isOpen    Boolean  @default(true) @map("is_open")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tutor   AppUser @relation(fields: [tutorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  session LessonSession?
+
+  @@index([tutorId, startsAt])
+  @@map("tutor_availability_slots")
+}
+
+model LessonSession {
+  id                    String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  classId               String       @map("class_id") @db.Uuid
+  tutorId               String       @map("tutor_id") @db.Uuid
+  recurringScheduleId   String?      @map("recurring_schedule_id") @db.Uuid
+  recurringOccurrenceAt DateTime?    @map("recurring_occurrence_at") @db.Timestamptz(6)
+  availabilitySlotId    String?      @unique @map("availability_slot_id") @db.Uuid
+  rosterMode            RosterMode   @map("roster_mode")
+  startsAt              DateTime     @map("starts_at") @db.Timestamptz(6)
+  endsAt                DateTime     @map("ends_at") @db.Timestamptz(6)
+  status                LessonStatus @default(SCHEDULED)
+  topic                 String?
+  cancellationReason    String?      @map("cancellation_reason")
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  class             Class @relation(fields: [classId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  tutor             AppUser @relation(fields: [tutorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recurringSchedule RecurringSchedule? @relation(fields: [recurringScheduleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  availabilitySlot  TutorAvailabilitySlot? @relation(fields: [availabilitySlotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  participants      LessonParticipant[]
+
+  @@unique([recurringScheduleId, recurringOccurrenceAt])
+  @@index([classId, startsAt])
+  @@index([tutorId, startsAt])
+  @@map("lesson_sessions")
+}
+
+model LessonParticipant {
+  id                     String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  lessonSessionId        String           @map("lesson_session_id") @db.Uuid
+  enrollmentId           String           @map("enrollment_id") @db.Uuid
+  attendanceStatus       AttendanceStatus @default(PENDING) @map("attendance_status")
+  billabilityOverride    Boolean?         @map("billability_override")
+  unitRateSnapshot       BigInt?          @map("unit_rate_snapshot")
+  makeUpForParticipantId String?          @map("make_up_for_participant_id") @db.Uuid
+  note                   String?
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lessonSession LessonSession @relation(fields: [lessonSessionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  enrollment    Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  makeUpFor     LessonParticipant? @relation("ParticipantMakeUp", fields: [makeUpForParticipantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  makeUps       LessonParticipant[] @relation("ParticipantMakeUp")
+  ledgerEntries PrepaidSessionLedger[]
+  billItems     BillItem[]
+
+  @@unique([lessonSessionId, enrollmentId])
+  @@index([enrollmentId])
+  @@index([makeUpForParticipantId])
+  @@map("lesson_participants")
+}
+
+model PrepaidSessionLedger {
+  id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  enrollmentId        String              @map("enrollment_id") @db.Uuid
+  lessonParticipantId String?             @map("lesson_participant_id") @db.Uuid
+  deltaSessions       Int                 @map("delta_sessions")
+  reason              PrepaidLedgerReason
+  description         String?
+  reversalOfId        String?             @map("reversal_of_id") @db.Uuid
+  createdByUserId     String              @map("created_by_user_id") @db.Uuid
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  enrollment        Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lessonParticipant LessonParticipant? @relation(fields: [lessonParticipantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversalOf        PrepaidSessionLedger? @relation("LedgerReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversals         PrepaidSessionLedger[] @relation("LedgerReversal")
+  createdBy         AppUser @relation(fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([enrollmentId, createdAt])
+  @@index([lessonParticipantId])
+  @@index([reversalOfId])
+  @@map("prepaid_session_ledger")
+}
+
+// 04 — Finance
+model Bill {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  enrollmentId   String     @map("enrollment_id") @db.Uuid
+  status         BillStatus @default(ISSUED)
+  periodStartsOn DateTime   @map("period_starts_on") @db.Date
+  periodEndsOn   DateTime   @map("period_ends_on") @db.Date
+  totalAmount    BigInt     @map("total_amount")
+  issuedAt       DateTime   @default(now()) @map("issued_at") @db.Timestamptz(6)
+  note           String?
+  voidedAt       DateTime?  @map("voided_at") @db.Timestamptz(6)
+  voidReason     String?    @map("void_reason")
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  enrollment  Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  items       BillItem[]
+  adjustments BillAdjustment[]
+  payment     Payment?
+
+  @@index([enrollmentId, periodStartsOn, periodEndsOn])
+  @@map("bills")
+}
+
+model BillItem {
+  id                  String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  billId              String       @map("bill_id") @db.Uuid
+  enrollmentId        String       @map("enrollment_id") @db.Uuid
+  itemType            BillItemType @map("item_type")
+  lessonParticipantId String?      @map("lesson_participant_id") @db.Uuid
+  billingMonth        DateTime?    @map("billing_month") @db.Date
+  description         String
+  quantity            Decimal
+  unitAmount          BigInt       @map("unit_amount")
+  amount              BigInt
+  voidedAt            DateTime?    @map("voided_at") @db.Timestamptz(6)
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  bill              Bill @relation(fields: [billId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  enrollment        Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lessonParticipant LessonParticipant? @relation(fields: [lessonParticipantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([billId])
+  @@index([enrollmentId, itemType, billingMonth])
+  @@index([lessonParticipantId])
+  // Active source claims use partial unique indexes in SQL migration.
+  @@map("bill_items")
+}
+
+model BillAdjustment {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  billId          String   @map("bill_id") @db.Uuid
+  amountDelta     BigInt   @map("amount_delta")
+  description     String
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  bill      Bill @relation(fields: [billId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy AppUser @relation(fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([billId])
+  @@map("bill_adjustments")
+}
+
+model Payment {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  billId    String        @unique @map("bill_id") @db.Uuid
+  amount    BigInt
+  paidAt    DateTime      @map("paid_at") @db.Timestamptz(6)
+  method    PaymentMethod
+  note      String?
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  bill Bill @relation(fields: [billId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([paidAt])
+  @@map("payments")
+}
+
+// 05 — Messaging
+model Conversation {
+  id        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind      ConversationKind
+  classId   String?          @map("class_id") @db.Uuid
+  directKey String?          @unique @map("direct_key") @db.VarChar(100)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  class       Class? @relation(fields: [classId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  members     ConversationMember[]
+  messages    Message[]
+  attachments MessageAttachment[]
+
+  @@index([classId])
+  @@map("conversations")
+}
+
+model ConversationMember {
+  conversationId String    @map("conversation_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  joinedAt       DateTime  @default(now()) @map("joined_at") @db.Timestamptz(6)
+  leftAt         DateTime? @map("left_at") @db.Timestamptz(6)
+  lastReadAt     DateTime? @map("last_read_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user         AppUser @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([conversationId, userId])
+  @@index([userId, leftAt])
+  @@map("conversation_members")
+}
+
+model Message {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId  String   @map("conversation_id") @db.Uuid
+  senderUserId    String   @map("sender_user_id") @db.Uuid
+  clientRequestId String   @map("client_request_id") @db.Uuid
+  body            String?
+  sentAt          DateTime @default(now()) @map("sent_at") @db.Timestamptz(6)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sender       AppUser @relation(fields: [senderUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  attachments  MessageAttachment[]
+
+  @@unique([senderUserId, clientRequestId])
+  @@index([conversationId, sentAt])
+  @@map("messages")
+}
+
+model MessageAttachment {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId   String           @map("conversation_id") @db.Uuid
+  uploadedByUserId String           @map("uploaded_by_user_id") @db.Uuid
+  messageId        String?          @map("message_id") @db.Uuid
+  storagePath      String           @unique @map("storage_path")
+  originalName     String           @map("original_name")
+  contentType      String           @map("content_type")
+  sizeBytes        BigInt           @map("size_bytes")
+  status           AttachmentStatus @default(UPLOADING)
+  failureReason    String?          @map("failure_reason")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  attachedAt       DateTime?        @map("attached_at") @db.Timestamptz(6)
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  uploadedBy   AppUser @relation(fields: [uploadedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  message      Message? @relation(fields: [messageId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([conversationId, uploadedByUserId, status])
+  @@index([messageId])
+  @@map("message_attachments")
+}
+
+// 06 — Notifications
+model NotificationOutbox {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventType    String       @map("event_type") @db.VarChar(80)
+  dedupeKey    String       @unique @map("dedupe_key") @db.VarChar(200)
+  payload      Json         @db.JsonB
+  status       OutboxStatus @default(PENDING)
+  attemptCount Int          @default(0) @map("attempt_count")
+  availableAt  DateTime     @default(now()) @map("available_at") @db.Timestamptz(6)
+  processedAt  DateTime?    @map("processed_at") @db.Timestamptz(6)
+  lastError    String?      @map("last_error")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  notifications Notification[]
+
+  @@index([status, availableAt])
+  @@map("notification_outbox")
+}
+
+model Notification {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  outboxId        String    @map("outbox_id") @db.Uuid
+  recipientUserId String    @map("recipient_user_id") @db.Uuid
+  title           String
+  body            String
+  resourcePath    String?   @map("resource_path")
+  readAt          DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  outbox    NotificationOutbox @relation(fields: [outboxId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  recipient AppUser @relation(fields: [recipientUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([outboxId, recipientUserId])
+  @@index([recipientUserId, readAt, createdAt])
+  @@map("notifications")
 }
