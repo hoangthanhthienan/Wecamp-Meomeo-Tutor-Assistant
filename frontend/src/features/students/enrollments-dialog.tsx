@@ -1,0 +1,240 @@
+import { useEffect, useState } from "react";
+
+import { Badge, Banner, Button, Card, DatePicker, Dialog, Select } from "../../components/ui";
+import { formatDMY, parseISO, toISO } from "../../lib/date";
+import {
+  createEnrollment,
+  listClassOptions,
+  listEnrollments,
+  updateEnrollment,
+  type ClassOption,
+  type Enrollment,
+  type EnrollmentInput,
+} from "./enrollment-service";
+import type { Student } from "./student-service";
+import { validateEnrollment, type EnrollmentErrors } from "./validate-enrollment";
+
+type View =
+  | { kind: "list" }
+  | { kind: "add" }
+  | { kind: "edit"; enrollment: Enrollment }
+  | { kind: "end"; enrollment: Enrollment };
+
+function formatDate(iso: string): string {
+  return formatDMY(parseISO(iso));
+}
+
+function statusOf(enrollment: Enrollment, today: string) {
+  if (enrollment.endsOn && enrollment.endsOn < today) return { label: "Ended", tone: "neutral" };
+  if (enrollment.startsOn > today) return { label: "Upcoming", tone: "accent" };
+  return { label: "Active", tone: "success" };
+}
+
+type EnrollmentsDialogProps = {
+  student: Student;
+  onClose: () => void;
+};
+
+export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) {
+  const today = toISO(new Date());
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [classes, setClasses] = useState<ClassOption[]>([]);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [view, setView] = useState<View>({ kind: "list" });
+  const [values, setValues] = useState<EnrollmentInput>({ classId: "", startsOn: "", endsOn: null });
+  const [errors, setErrors] = useState<EnrollmentErrors>({});
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+
+  useEffect(() => {
+    Promise.all([listClassOptions(), listEnrollments(student.id)])
+      .then(([classList, enrollmentList]) => {
+        setClasses(classList);
+        setEnrollments(enrollmentList);
+        setStatus("ready");
+      })
+      .catch(() => setStatus("error"));
+  }, [student.id]);
+
+  function open(next: View) {
+    setView(next);
+    setErrors({});
+    setSaveFailed(false);
+    if (next.kind === "add") {
+      setValues({ classId: "", startsOn: today, endsOn: null });
+    } else if (next.kind === "edit") {
+      const { classId, startsOn, endsOn } = next.enrollment;
+      setValues({ classId, startsOn, endsOn });
+    } else if (next.kind === "end") {
+      const { classId, startsOn } = next.enrollment;
+      setValues({ classId, startsOn, endsOn: startsOn > today ? startsOn : today });
+    }
+  }
+
+  function change(patch: Partial<EnrollmentInput>) {
+    setValues({ ...values, ...patch });
+    setErrors({});
+  }
+
+  async function save() {
+    if (saving || view.kind === "list") return;
+
+    const editingId = view.kind === "add" ? null : view.enrollment.id;
+    const others = enrollments.filter((e) => e.id !== editingId);
+    const nextErrors = validateEnrollment(values, others);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      if (editingId) {
+        const updated = await updateEnrollment(editingId, values);
+        setEnrollments((current) => current.map((e) => (e.id === updated.id ? updated : e)));
+      } else {
+        const created = await createEnrollment(student.id, values);
+        setEnrollments((current) => [...current, created]);
+      }
+      setView({ kind: "list" });
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "Unknown class";
+
+  const titles = {
+    list: `${student.fullName}'s classes`,
+    add: "Enroll in a class",
+    edit: "Edit enrollment dates",
+    end: "End enrollment",
+  };
+
+  return (
+    <Dialog
+      open
+      title={titles[view.kind]}
+      description={
+        view.kind === "end"
+          ? `${student.fullName} will leave ${className(view.enrollment.classId)} after the date below. Earlier history is kept.`
+          : undefined
+      }
+      onClose={onClose}
+      footer={
+        view.kind === "list" ? (
+          status === "ready" && (
+            <Button icon="plus" onClick={() => open({ kind: "add" })}>
+              Enroll in a class
+            </Button>
+          )
+        ) : (
+          <>
+            <Button variant="secondary" onClick={() => open({ kind: "list" })}>
+              Back
+            </Button>
+            <Button
+              variant={view.kind === "end" ? "danger-solid" : "primary"}
+              loading={saving}
+              onClick={save}
+            >
+              {view.kind === "end" ? "End enrollment" : "Save"}
+            </Button>
+          </>
+        )
+      }
+    >
+      {/* minHeight leaves room for the date picker popup inside the dialog. */}
+      <div
+        style={{
+          display: "grid",
+          gap: "var(--space-4)",
+          alignContent: "start",
+          minHeight: view.kind === "list" ? undefined : "26rem",
+        }}
+      >
+        {status === "loading" && <p>Loading classes…</p>}
+
+        {status === "error" && (
+          <Banner tone="danger" title="Could not load classes">
+            Close this window and try again.
+          </Banner>
+        )}
+
+        {saveFailed && (
+          <Banner tone="danger" title="Could not save">
+            Check your connection and try again.
+          </Banner>
+        )}
+
+        {status === "ready" && view.kind === "list" && (
+          <>
+            {enrollments.length === 0 && <p>Not enrolled in any class yet.</p>}
+            {enrollments.map((enrollment) => {
+              const badge = statusOf(enrollment, today);
+              return (
+                <Card key={enrollment.id}>
+                  <div style={{ display: "grid", gap: "var(--space-2)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)" }}>
+                      <strong>{className(enrollment.classId)}</strong>
+                      <Badge tone={badge.tone as "neutral" | "accent" | "success"}>{badge.label}</Badge>
+                    </div>
+                    <span>
+                      {enrollment.endsOn
+                        ? `${formatDate(enrollment.startsOn)} – ${formatDate(enrollment.endsOn)}`
+                        : `From ${formatDate(enrollment.startsOn)}`}
+                    </span>
+                    <div style={{ display: "flex", gap: "var(--space-2)" }}>
+                      <Button variant="secondary" size="sm" onClick={() => open({ kind: "edit", enrollment })}>
+                        Edit dates
+                      </Button>
+                      {!enrollment.endsOn && (
+                        <Button variant="danger" size="sm" onClick={() => open({ kind: "end", enrollment })}>
+                          End
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </>
+        )}
+
+        {view.kind === "add" && (
+          <Select
+            label="Class *"
+            value={values.classId}
+            error={errors.classId}
+            onChange={(event) => change({ classId: event.target.value })}
+            options={[
+              { value: "", label: "Choose a class" },
+              ...classes.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+          />
+        )}
+
+        {(view.kind === "add" || view.kind === "edit") && (
+          <DatePicker
+            label="Start date *"
+            value={values.startsOn}
+            error={errors.startsOn}
+            onChange={(startsOn) => change({ startsOn })}
+          />
+        )}
+
+        {view.kind === "edit" && errors.classId && <Banner tone="danger">{errors.classId}</Banner>}
+
+        {(view.kind === "end" || (view.kind === "edit" && values.endsOn)) && (
+          <DatePicker
+            label="Last day in class *"
+            value={values.endsOn ?? ""}
+            error={errors.endsOn}
+            onChange={(endsOn) => change({ endsOn })}
+          />
+        )}
+      </div>
+    </Dialog>
+  );
+}

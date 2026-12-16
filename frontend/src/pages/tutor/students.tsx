@@ -12,6 +12,7 @@ import {
   type TableColumn,
   type ToastItem,
 } from "../../components/ui";
+import { EnrollmentsDialog } from "../../features/students/enrollments-dialog";
 import { StudentFormDialog } from "../../features/students/student-form-dialog";
 import {
   createStudent,
@@ -59,6 +60,7 @@ export function StudentsPage() {
   const [query, setQuery] = useState("");
   // null: dialog closed. "new": adding. A Student: editing that student.
   const [editing, setEditing] = useState<Student | "new" | null>(null);
+  const [enrolling, setEnrolling] = useState<Student | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   useEffect(() => {
@@ -136,14 +138,19 @@ export function StudentsPage() {
             rows={visible}
             empty={`No students match "${query.trim()}".`}
             rowActions={(student) => (
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon="edit"
-                aria-label={`Edit ${student.fullName}`}
-                onClick={() => setEditing(student)}
-              />
+              <span style={{ display: "inline-flex", gap: "var(--space-2)" }}>
+                <Button variant="secondary" size="sm" onClick={() => setEnrolling(student)}>
+                  Classes
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="edit"
+                  aria-label={`Edit ${student.fullName}`}
+                  onClick={() => setEditing(student)}
+                />
+              </span>
             )}
           />
         </div>
@@ -155,6 +162,10 @@ export function StudentsPage() {
           onSave={handleSave}
           onClose={() => setEditing(null)}
         />
+      )}
+
+      {enrolling && (
+        <EnrollmentsDialog student={enrolling} onClose={() => setEnrolling(null)} />
       )}
 
       <ToastRegion
