@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 
 type HeaderProps = {
   onMenuClick?: () => void;
+  userName?: string;
 };
 
 function toBreadcrumb(pathname: string): string {
@@ -16,7 +17,7 @@ function toBreadcrumb(pathname: string): string {
     .join(" / ");
 }
 
-export function Header({ onMenuClick }: HeaderProps) {
+export function Header({ onMenuClick, userName = "Tutor" }: HeaderProps) {
   const { pathname } = useLocation();
   const { theme, toggleTheme } = useTheme();
 
@@ -41,7 +42,7 @@ export function Header({ onMenuClick }: HeaderProps) {
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           onClick={toggleTheme}
         />
-        <Avatar name="Tutor" size="sm" />
+        <Avatar name={userName} size="sm" />
       </div>
     </header>
   );
