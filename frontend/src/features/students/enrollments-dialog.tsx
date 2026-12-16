@@ -11,6 +11,7 @@ import {
   type Enrollment,
   type EnrollmentInput,
 } from "./enrollment-service";
+import { InviteDialog } from "./invite-dialog";
 import type { Student } from "./student-service";
 import { validateEnrollment, type EnrollmentErrors } from "./validate-enrollment";
 
@@ -45,6 +46,7 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
   const [errors, setErrors] = useState<EnrollmentErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [inviting, setInviting] = useState<Enrollment | null>(null);
 
   useEffect(() => {
     Promise.all([listClassOptions(), listEnrollments(student.id)])
@@ -104,6 +106,18 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
   }
 
   const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "Unknown class";
+
+  if (inviting) {
+    return (
+      <InviteDialog
+        student={student}
+        classId={inviting.classId}
+        className={className(inviting.classId)}
+        onBack={() => setInviting(null)}
+        onClose={onClose}
+      />
+    );
+  }
 
   const titles = {
     list: `${student.fullName}'s classes`,
@@ -186,6 +200,11 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
                         : `From ${formatDate(enrollment.startsOn)}`}
                     </span>
                     <div style={{ display: "flex", gap: "var(--space-2)" }}>
+                      {badge.label !== "Ended" && (
+                        <Button variant="secondary" size="sm" onClick={() => setInviting(enrollment)}>
+                          Invite
+                        </Button>
+                      )}
                       <Button variant="secondary" size="sm" onClick={() => open({ kind: "edit", enrollment })}>
                         Edit dates
                       </Button>
