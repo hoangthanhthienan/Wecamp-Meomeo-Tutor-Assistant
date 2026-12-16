@@ -1,6 +1,6 @@
 # Architecture
 
-The design below follows the tutor workflow document. The current code provides a React/Express skeleton and a database health check through Prisma and Supabase PostgreSQL; business modules and authentication remain to be implemented. API details are in [api-contract.md](api-contract.md).
+The design below follows the tutor workflow document. The current code provides a React/Express skeleton and a database health check through Prisma and Supabase PostgreSQL; Supabase authentication is implemented; business modules remain to be implemented. API details are in [api-contract.md](api-contract.md).
 
 ## Application structure
 
@@ -57,15 +57,13 @@ Overlap checks and booking approval must run atomically with session creation. A
 
 ## Authentication and authorization
 
-React submits login credentials to Express and receives an access/refresh token pair. Protected API calls send the access token as a Bearer token. Authentication middleware verifies the token; authorization then checks the server-managed role and linked student records before the controller runs.
-
-Students/parents register through a tutor invitation; tutor accounts are provisioned separately. Refresh rotates the refresh token, and logout revokes the refresh session. Authentication provider integration and token/session storage are not implemented yet. Endpoint details are in [api-contract.md](api-contract.md#2-authentication-and-permissions).
+React sends credentials directly to Supabase Auth. The SDK manages persistence and token refresh. Express verifies access tokens and confirmed email status, bootstraps the existing `app_users` record idempotently, and uses its database role for authorization. Both Tutor and Student can register. See [Supabase setup](supabase-auth.md) for the implemented flow and deployment requirements.
 
 ## Runtime
 
 - The backend verifies identity, role, and student ownership on each protected request. Hiding frontend controls does not enforce access.
 - Database credentials stay on the server.
 - Local frontend: `http://localhost:5173`; backend: `http://localhost:4000` by default. See [README.md](../README.md) for commands.
-- Vite currently proxies only `/health`. Business APIs require a new `/api` proxy or an explicit backend URL.
-- `/health` runs a database query through Prisma. Database models and versioned migrations belong in `backend/prisma/`; the schema currently has no application models.
+- The API client uses `VITE_SERVER_ORIGIN` for backend requests; CORS allows `CLIENT_ORIGIN`.
+- `/health` runs a database query through Prisma. Database models and versioned migrations belong in `backend/prisma/`; the schema contains the reviewed application models.
 - For the proposed cloud demo, host the frontend and backend separately with persistent database storage; configure allowed frontend origins and environment variables. Deployment configuration is not present yet.

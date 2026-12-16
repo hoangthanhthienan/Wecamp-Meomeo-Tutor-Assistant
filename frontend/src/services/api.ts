@@ -1,9 +1,13 @@
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
+}
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, init);
-
+  const origin = import.meta.env.VITE_SERVER_ORIGIN ?? "";
+  const response = await fetch(`${origin}${path}`, init);
   if (!response.ok) {
-    throw new Error(`Request to ${path} failed with status ${response.status}.`);
+    const body = await response.json().catch(() => null);
+    throw new ApiError(response.status, body?.error ?? `Request failed (${response.status}).`);
   }
-
-  return (await response.json()) as T;
+  return await response.json() as T;
 }

@@ -21,6 +21,8 @@ function getPort(): number {
 }
 
 export const env = {
+  supabaseUrl: getRequiredEnv("SUPABASE_URL"),
+  supabasePublishableKey: getRequiredEnv("SUPABASE_PUBLISHABLE_KEY"),
   port: getPort(),
   clientOrigin: getRequiredEnv("CLIENT_ORIGIN"),
   databaseUrl: getRequiredEnv("DATABASE_URL"),

@@ -207,3 +207,12 @@
     padding: var(--space-6) var(--space-4);
   }
 }
+
+.auth-layout--oauth {
+  background: radial-gradient(ellipse at 15% 15%, var(--accent-soft), transparent 55%), var(--paper);
+}
+.auth-layout--oauth .auth-layout__card {
+  width: min(100%, 480px);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+}
