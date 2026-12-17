@@ -14,14 +14,13 @@ import { homeFor, useAuth } from "../../auth/auth-context";
 import "./sign-in.css";
 
 export function SignInPage({ register = false }: { register?: boolean }) {
-  const { profile, loading, needsOnboarding, error: profileError, retry, signOut, session, recovering, beginRegistration } = useAuth();
+  const { profile, loading, needsOnboarding, error: profileError, retry, signOut, session, recovering } = useAuth();
   const [params] = useSearchParams();
   const [busyAction, setBusyAction] = useState<"google" | "password" | "account" | null>(null);
   const busy = busyAction !== null;
   const [error, setError] = useState("");
   const navigate = useNavigate();
   const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(null);
-  const [onboardingRequested, setOnboardingRequested] = useState(false);
   const [accountType, setAccountType] = useState("");
   const [password, setPassword] = useState("");
   const [formStarted, setFormStarted] = useState(false);
@@ -52,7 +51,7 @@ export function SignInPage({ register = false }: { register?: boolean }) {
   if (recovering) return <Navigate to="/reset-password" replace />;
   // A restored Google session is not evidence that this form submission succeeded.
   if (!busy && !error && !loading && profile?.id === authenticatedUserId && profile) return <Navigate to={homeFor(profile.role)} replace />;
-  if (session && needsOnboarding && !loading && (session.user.id === authenticatedUserId || onboardingRequested)) return <Navigate to="/onboarding" replace />;
+  if (session && needsOnboarding && !loading && session.user.id === authenticatedUserId) return <Navigate to="/onboarding" replace />;
   async function createAnotherAccount() {
     setBusyAction("account"); setAccountError("");
     try {
@@ -83,7 +82,7 @@ export function SignInPage({ register = false }: { register?: boolean }) {
     try {
       await prepareIdentity();
       if (attempt !== googleAttempt.current) return;
-      const options = googleOAuthOptions(window.location.origin, register);
+      const options = googleOAuthOptions(window.location.origin);
       const { data, error } = await authClient().auth.signInWithOAuth({ ...options, options: { ...options.options, skipBrowserRedirect: true } });
       if (attempt !== googleAttempt.current) return;
       if (error) throw error;
@@ -127,8 +126,7 @@ export function SignInPage({ register = false }: { register?: boolean }) {
     {switchingAccount && profile && !register && <Button className="auth-account__back" variant="ghost" icon="chevron-left" onClick={() => { setSwitchingAccount(false); setFormStarted(false); setError(""); }} disabled={busy}>Back to your account</Button>}
     {!register && params.get("password") === "updated" && <Banner tone="success">Password updated. Sign in with your new password.</Banner>}
     <h1 className="heading">{register ? "Create account" : "Sign in"}</h1>
-    <Button type="button" variant="secondary" loading={busyAction === "google"} disabled={loading || busy} onClick={() => { void google(); }}><span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)" }}><GoogleIcon />{register ? "Sign up with Google" : "Sign in with Google"}</span></Button>
-    {register && session && !profile && <Button onClick={() => { beginRegistration(); setOnboardingRequested(true); }}>Create an account with this signed-in identity</Button>}
+    <Button type="button" variant="secondary" loading={busyAction === "google"} disabled={loading || busy} onClick={() => { void google(); }}><span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)" }}><GoogleIcon />Continue with Google</span></Button>
     <div className="auth-divider"><span>OR</span></div>
     <form onSubmit={submit} onChange={() => setFormStarted(true)} style={{ display: "grid", gap: "var(--space-4)" }} aria-busy={busyAction === "password" || loading}>
     {register && <><TextField name="fullName" label="Full name" autoComplete="name" required maxLength={100} />

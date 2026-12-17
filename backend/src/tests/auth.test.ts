@@ -87,7 +87,7 @@ test("incomplete Google accounts cannot reach business routes until onboarding c
 test("Google sign-in never creates a profile, including with stale Tutor metadata", async () => {
   const db = store();
   const google = { ...user, app_metadata: { provider: "google", providers: ["google"] }, user_metadata: { full_name: "Google User", account_type: "TUTOR" } };
-  await assert.rejects(ensureProfile(google, db, false), { status: 404 });
+  await assert.rejects(ensureProfile(google, db, false), { status: 422 });
   assert.equal(await db.findUnique(), null);
   const created = await ensureProfile({ ...google, user_metadata: { full_name: "Google User", account_type: "STUDENT" } }, db, true);
   assert.equal(created.role, "STUDENT");
@@ -95,7 +95,7 @@ test("Google sign-in never creates a profile, including with stale Tutor metadat
   assert.equal(returning.role, "STUDENT");
   assert.equal(returning.id, user.id);
 });
-test("HTTP Google login rejects missing accounts until explicit registration", async () => {
+test("HTTP Google continuation requests role selection before creating a profile", async () => {
   const db = store();
   let identity = { ...user, app_metadata: { provider: "google" }, user_metadata: { full_name: "Google User", account_type: "" } };
   const app = express();
@@ -109,12 +109,12 @@ test("HTTP Google login rejects missing accounts until explicit registration", a
     assert.ok(address && typeof address !== "string");
     const request = (path: string, method = "GET") => fetch(`http://127.0.0.1:${address.port}${path}`, { method, headers: { Authorization: "Bearer valid" } });
     const missing = await request("/me");
-    assert.equal(missing.status, 404);
-    assert.match((await missing.json()).error, /does not exist/);
+    assert.equal(missing.status, 422);
+    assert.match((await missing.json()).error, /Choose Tutor or Student/);
     assert.equal(await db.findUnique(), null);
     assert.equal((await request("/me/profile", "POST")).status, 422);
     identity = { ...identity, user_metadata: { full_name: "Google User", account_type: "STUDENT" } };
-    assert.equal((await request("/me")).status, 404);
+    assert.equal((await request("/me")).status, 422);
     assert.equal((await request("/me/profile", "POST")).status, 200);
     assert.equal((await (await request("/me")).json()).role, "STUDENT");
   } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }

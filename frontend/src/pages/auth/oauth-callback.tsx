@@ -34,7 +34,6 @@ export function OAuthCallbackPage() {
     <div className="oauth-actions">
       {session && !callbackFailure && <Button onClick={retry} icon="repeat">Try again</Button>}
       <Link className="oauth-return" to="/sign-in">Back to sign in <Icon name="chevron-right" size={16} /></Link>
-      {!profile && <Link className="oauth-return" to="/register">Create a MeoDesk account</Link>}
     </div>
     <p className="oauth-footnote"><Icon name="book" size={16} /> More time for learning. A little less admin.</p>
   </section>;

@@ -15,11 +15,11 @@ export async function ensureProfile(user: User, store: ProfileStore, initialize 
   }
   const existing = await store.findUnique({ where: { id: user.id } });
   if (existing) return existing;
-  // A Google login must never turn into application registration, even when
-  // old user metadata contains an account type from an abandoned attempt.
+  // New Google users choose a role in onboarding before profile creation,
+  // including when stale metadata exists from an abandoned attempt.
   // Verified email registrations already supplied these fields at sign-up.
   if (!initialize && user.app_metadata.provider !== "email") {
-    throw new AccessError(404, "This account does not exist in MeoDesk. Please create an account first.");
+    throw new AccessError(422, "Choose Tutor or Student to finish setting up your MeoDesk account.");
   }
   const fullName = typeof user.user_metadata.full_name === "string" ? user.user_metadata.full_name.trim() : "";
   const role = user.user_metadata.account_type;

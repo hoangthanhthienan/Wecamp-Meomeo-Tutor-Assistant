@@ -6,6 +6,7 @@ import { useAuth } from "../src/auth/auth-context";
 import { SignInPage } from "../src/pages/auth/sign-in";
 import { EmailRequestPage } from "../src/pages/auth/email-request";
 import { EmailVerifiedPage } from "../src/pages/auth/email-verified";
+import { OAuthCallbackPage } from "../src/pages/auth/oauth-callback";
 
 const auth = vi.hoisted(() => ({
   signInWithPassword: vi.fn(), signInWithOAuth: vi.fn(), signUp: vi.fn(),
@@ -19,7 +20,7 @@ function state(profile: ReturnType<typeof useAuth>["profile"] = null): ReturnTyp
   return {
     profile, session: null, loading: false, error: "", initialized: true,
     needsOnboarding: false, recovering: false, callbackFailure: "",
-    retry: vi.fn(), beginRegistration: vi.fn(), signOut: vi.fn(),
+    retry: vi.fn(), signOut: vi.fn(),
   };
 }
 function Page({ register = false }: { register?: boolean }) {
@@ -47,12 +48,30 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("email/password sign-in", () => {
+  it.each(["", "?intent=signin", "?intent=signup"])("sends new Google users directly to role selection (callback: %s)", (query) => {
+    const current = { ...state(), needsOnboarding: true };
+    current.session = { user: { id: "new-google-user" } } as NonNullable<typeof current.session>;
+    vi.mocked(useAuth).mockReturnValue(current);
+    render(<MemoryRouter initialEntries={[`/auth/callback${query}`]}><Routes>
+      <Route path="/auth/callback" element={<OAuthCallbackPage />} />
+      <Route path="/onboarding" element={<p>Choose your role</p>} />
+    </Routes></MemoryRouter>);
+    expect(screen.getByText("Choose your role")).toBeTruthy();
+  });
+  it.each([false, true])("does not offer the redundant signed-in identity registration (registration: %s)", (register) => {
+    const current = state();
+    current.session = { user: { id: "google-user" } } as NonNullable<typeof current.session>;
+    vi.mocked(useAuth).mockReturnValue(current);
+    render(<Page register={register} />);
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Create an account with this signed-in identity/ })).toBeNull();
+  });
   it("separates the returning account screen from the sign-in form", async () => {
     vi.mocked(useAuth).mockReturnValue(state({ id: "previous", fullName: "Previous User", role: "TUTOR" }));
     render(<Page />);
     expect(screen.getByRole("heading", { name: "Previous User" })).toBeTruthy();
     expect(screen.queryByLabelText("Email")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Sign in with Google" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Use another account" }));
     expect(screen.getByLabelText("Email")).toBeTruthy();
@@ -111,7 +130,7 @@ describe("email/password sign-in", () => {
   it.each([false, true])("clears Google loading so the email form can be used (registration: %s)", async (register) => {
     auth.signInWithOAuth.mockResolvedValue({ data: {}, error: null });
     render(<Page register={register} />);
-    const google = screen.getByRole("button", { name: register ? "Sign up with Google" : "Sign in with Google" });
+    const google = screen.getByRole("button", { name: "Continue with Google" });
     const submit = screen.getByRole("button", { name: register ? "Create account" : "Sign in", exact: true });
     expect(screen.getByText("OR")).toBeTruthy();
     if (!register) expect(screen.getByText(/New to MeoDesk/)).toBeTruthy();
@@ -124,7 +143,7 @@ describe("email/password sign-in", () => {
   it.each([false, true])("clears cached Google loading on browser back (registration: %s)", async (register) => {
     auth.signInWithOAuth.mockReturnValue(new Promise(() => {}));
     render(<Page register={register} />);
-    const google = screen.getByRole("button", { name: register ? "Sign up with Google" : "Sign in with Google" });
+    const google = screen.getByRole("button", { name: "Continue with Google" });
     const submit = screen.getByRole("button", { name: register ? "Create account" : "Sign in", exact: true });
     await userEvent.setup().click(google);
     expect(google.getAttribute("aria-busy")).toBe("true");
@@ -147,7 +166,7 @@ describe("email/password sign-in", () => {
       await user.click(screen.getByRole("radio", { name: /^Student/ }));
       await user.type(screen.getByLabelText("Confirm password"), "UnknownPass1!");
     }
-    const google = screen.getByRole("button", { name: register ? "Sign up with Google" : "Sign in with Google" });
+    const google = screen.getByRole("button", { name: "Continue with Google" });
     const submit = screen.getByRole("button", { name: register ? "Create account" : "Sign in", exact: true });
     await user.click(google);
     expect(submit).toHaveProperty("disabled", false);
@@ -165,7 +184,7 @@ describe("email/password sign-in", () => {
   it.each([false, true])("has a Google icon and no resend link (registration: %s)", (register) => {
     render(<Page register={register} />);
     expect(screen.queryByRole("link", { name: /resend verification/i })).toBeNull();
-    const google = screen.getByRole("button", { name: register ? "Sign up with Google" : "Sign in with Google" });
+    const google = screen.getByRole("button", { name: "Continue with Google" });
     expect(google.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
     expect(screen.getByRole("button", { name: "Show password", exact: true })).toBeTruthy();
     if (register) expect(screen.getAllByRole("radio")).toHaveLength(2);
@@ -205,7 +224,7 @@ describe("email/password sign-in", () => {
     const page = render(<Page />);
     const user = await fill();
     await user.click(screen.getByRole("button", { name: "Sign in", exact: true }));
-    expect(screen.getByRole("button", { name: "Sign in with Google" }).getAttribute("aria-busy")).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue with Google" }).getAttribute("aria-busy")).toBeNull();
     vi.mocked(useAuth).mockReturnValue(state({ id: "old-google-tutor", fullName: "Previous User", role: "TUTOR" }));
     page.rerender(<Page />);
     expect(screen.queryByText("Tutor workspace")).toBeNull();
@@ -217,7 +236,7 @@ describe("email/password sign-in", () => {
   it("starts OAuth only when the separate Google button is clicked", async () => {
     auth.signInWithOAuth.mockResolvedValue({ data: {}, error: null });
     render(<Page />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Sign in with Google" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Continue with Google" }));
     expect(auth.signInWithOAuth).toHaveBeenCalledTimes(1);
     expect(auth.signInWithPassword).not.toHaveBeenCalled();
     expect(auth.signUp).not.toHaveBeenCalled();

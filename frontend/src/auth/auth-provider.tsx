@@ -7,8 +7,6 @@ import { accountView } from "./profile-state";
 import { shouldOfferOnboarding } from "./oauth";
 import { isRecoverySession, rememberRecovery } from "./recovery-session";
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [registrationRequested, setRegistrationRequested] = useState(() =>
-    window.location.pathname === "/auth/callback" && new URLSearchParams(window.location.search).get("intent") === "signup");
   const [recovering, setRecovering] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [initialized, setInitialized] = useState(!supabase);
@@ -64,20 +62,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Explicit access denial invalidates the profile. Temporary network/server
           // failures during refresh can retain the existing workspace.
           if (error instanceof ApiError && [401, 403, 404, 422].includes(error.status)) setProfile(null);
-          setNeedsOnboarding(error instanceof ApiError && shouldOfferOnboarding(error.status, registrationRequested));
+          setNeedsOnboarding(error instanceof ApiError && shouldOfferOnboarding(error.status));
           setError(error instanceof Error ? error.message : "Unable to load profile.");
         } })
         .finally(() => { if (active) { setResolvedToken(accessToken); setLoading(false); } });
     }, 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [userId, accessToken, attempt, registrationRequested]);
+  }, [userId, accessToken, attempt]);
   const view = accountView({ userId, profile, initialized,
     pending: loading || Boolean(accessToken && resolvedToken !== accessToken), error, needsOnboarding });
   async function signOut(scope: "local" | "global" = "global") {
     const { error } = await authClient().auth.signOut({ scope });
     if (error) throw error;
     rememberRecovery(null);
-    setRegistrationRequested(false); setRecovering(false); setProfile(null); setSession(null);
+    setRecovering(false); setProfile(null); setSession(null);
   }
-  return <AuthContext.Provider value={{ session, ...view, initialized, recovering, callbackFailure, retry: () => setAttempt((n) => n + 1), beginRegistration: () => setRegistrationRequested(true), signOut }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ session, ...view, initialized, recovering, callbackFailure, retry: () => setAttempt((n) => n + 1), signOut }}>{children}</AuthContext.Provider>;
 }

@@ -83,22 +83,20 @@ No database migration, additional privileged credential, or custom identity merg
 
 See [email delivery and password management](auth-email-password.md) for branded templates, dashboard configuration, recovery routes, reauthentication, and manual checks.
 
-## Google sign-in versus registration
+## Continue with Google
 
-Google sign-in now uses `/auth/callback?intent=signin`. If no application profile exists, the API returns 404 with "This account does not exist in MeoDesk. Please create an account first." No application profile or default Tutor role is created. Google may still create a Supabase Auth identity as part of its supported OAuth flow; that identity alone does not grant application access. Existing profiles keep their roles.
+Both sign-in and registration offer **Continue with Google**, using `/auth/callback`. Existing application profiles continue to their workspace with their saved role. When no application profile exists, the API returns 422 requesting role selection and the callback goes directly to onboarding. There is no separate Google registration intent or intermediate create-account step. Google may create a Supabase Auth identity during OAuth; that identity alone does not grant application access.
 
-Google registration uses `/auth/callback?intent=signup`, then requires an explicit role selection on onboarding. Saving onboarding metadata is followed by authenticated `POST /api/me/profile` to initialize the application profile idempotently. Google profile reads never create profiles, even if stale metadata contains an account type. Verified email registrations continue to initialize from their explicit signup metadata.
+New Google users must explicitly choose Tutor or Student in onboarding. Saving onboarding metadata is followed by authenticated `POST /api/me/profile` to initialize the application profile idempotently. Google profile reads never create profiles, even if stale metadata contains an account type. Verified email registrations continue to initialize from their signup metadata. Old callbacks with either intent query parameter also use this unified flow.
 
-**Add both exact callback URLs to Supabase's redirect allowlist for each frontend origin:**
+**Allow the exact callback URL for each frontend origin in Supabase:**
 
-- `http://localhost:5173/auth/callback?intent=signin`
-- `http://localhost:5173/auth/callback?intent=signup`
-- `https://YOUR-FRONTEND/auth/callback?intent=signin`
-- `https://YOUR-FRONTEND/auth/callback?intent=signup`
+- `http://localhost:5173/auth/callback`
+- `https://YOUR-FRONTEND/auth/callback`
 
 Keep the existing email/recovery redirects. Google's own redirect stays the Supabase `/auth/v1/callback` URL. If the application callback is not allowlisted, Supabase can redirect to the Site URL instead, bypassing the intended callback page. Check the final browser URL when verifying this in the configured project.
 
-Manual regression: use a genuinely new Google identity on **Sign in with Google** and confirm the missing-account error plus no new `app_users` row. Use **Sign up with Google**, choose Student explicitly, complete the profile, and confirm exactly one Student row. Returning Google sign-in should retain the role. An existing profile from an earlier test is still a registered account; this change does not delete it or change its role. Email/password submission still calls only `signInWithPassword`; incorrect credentials remain generic because Supabase does not disclose whether the email exists.
+Manual regression: use a new Google identity on **Continue with Google** from each auth screen. Confirm it opens role selection without a create-account error or an `app_users` row yet. Choose Student, finish onboarding, and confirm exactly one Student row. Returning Google users should go to their workspace with the same role. Email/password submission still calls only `signInWithPassword`; incorrect credentials remain generic because Supabase does not disclose whether the email exists.
 
 ## Password form and restored sessions
 
