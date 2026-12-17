@@ -7,7 +7,7 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express { interface Locals { profile?: Profile } }
 }
-export function authenticate(getUser: (token: string) => Promise<{ data: { user: User | null }; error: unknown }>, store: ProfileStore): RequestHandler {
+export function authenticate(getUser: (token: string) => Promise<{ data: { user: User | null }; error: unknown }>, store: ProfileStore, initialize = false): RequestHandler {
   return async (req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     const match = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? "");
@@ -15,7 +15,7 @@ export function authenticate(getUser: (token: string) => Promise<{ data: { user:
     try {
       const { data, error } = await getUser(match[1]);
       if (error || !data.user) { res.status(401).json({ error: "Your session is invalid or expired." }); return; }
-      res.locals.profile = await ensureProfile(data.user, store);
+      res.locals.profile = await ensureProfile(data.user, store, initialize);
     } catch (error) {
       if (error instanceof AccessError) { res.status(error.status).json({ error: error.message }); return; }
       console.error("Authentication/profile lookup failed.");

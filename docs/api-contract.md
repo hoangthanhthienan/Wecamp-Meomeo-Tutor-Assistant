@@ -44,11 +44,13 @@ Stable codes: `VALIDATION_ERROR`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `
 
 ## 2. Authentication and permissions
 
-Implemented: `GET /api/me` accepts `Authorization: Bearer <Supabase access token>` and returns `{ profile: { id, fullName, role } }`. Roles are `TUTOR` or `STUDENT`, sourced from `app_users`. Missing/invalid tokens return 401, unconfirmed email returns 403, incomplete initial metadata returns 422, and provider/database failures return 503. Authentication errors currently return `{ error: string }`.
+Implemented: `GET /api/me` accepts `Authorization: Bearer <Supabase access token>` and returns `{ profile: { id, fullName, role } }`. Roles are `TUTOR` or `STUDENT`, sourced from `app_users`. Authenticated `POST /api/me/profile` explicitly initializes an application profile after onboarding. Google users without an existing profile receive 404 on reads; login cannot register them implicitly. Missing/invalid tokens return 401, unconfirmed email returns 403, incomplete initial metadata returns 422, and provider/database failures return 503. Authentication errors currently return `{ error: string }`.
 
 Registration, email/password and Google sign-in, refresh and logout use the Supabase SDK directly. Google users with incomplete initial metadata complete `/onboarding`; until then `/api/me` and protected business requests return 422. Onboarding saves metadata through Supabase and retries the same `/api/me` initializer. There are no Express `/auth/*` proxy endpoints. Both account types can register with full name, email and password; email confirmation is required before application access. The backend creates the profile idempotently on the first verified request. See [Supabase Auth setup](supabase-auth.md).
 
 Future business endpoints must enforce authentication, database roles and resource ownership. Student accounts do not gain roster access until linked through a future invitation workflow. Parent access and invitations are outside this implementation.
+
+Verification resend, recovery emails, recovery-token verification and password updates also use Supabase directly. Password changes reauthenticate with the current password, and successful password updates sign out the local session. No SMTP or password-management proxy endpoints are added. See [email and password setup](auth-email-password.md) for Gmail SMTP, HTML templates and recovery redirect configuration.
 
 ## 3. Student profiles and parent contacts
 

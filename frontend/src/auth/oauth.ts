@@ -9,16 +9,21 @@ export function callbackError(url: string): string {
     ? "Google authorization was cancelled or denied. Please try again."
     : "Google sign-in failed. Please start again from the sign-in page.";
 }
-export function googleOAuthOptions(origin: string) {
+export function googleOAuthOptions(origin: string, register = false) {
   return { provider: "google" as const, options: {
     scopes: "openid email profile",
-    redirectTo: `${origin}/auth/callback`,
+    redirectTo: `${origin}/auth/callback?intent=${register ? "signup" : "signin"}`,
+    queryParams: { prompt: "select_account" },
   } };
 }
 export function validateOnboarding(fullName: string, role: string): string {
   if (!fullName.trim() || fullName.trim().length > 100) return "Enter a full name of at most 100 characters.";
   if (role !== "TUTOR" && role !== "STUDENT") return "Choose Tutor or Student.";
   return "";
+}
+
+export function shouldOfferOnboarding(status: number, registrationRequested: boolean): boolean {
+  return status === 422 || (status === 404 && registrationRequested);
 }
 
 // An authenticated identity still needs an application profile before entering a workspace.

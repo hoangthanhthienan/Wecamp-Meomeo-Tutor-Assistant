@@ -1,3 +1,6 @@
+import { EmailRequestPage } from "../pages/auth/email-request";
+import { EmailVerifiedPage } from "../pages/auth/email-verified";
+import { ResetPasswordPage } from "../pages/auth/reset-password";
 import { OAuthCallbackPage } from "../pages/auth/oauth-callback";
 import { OnboardingPage } from "../pages/auth/onboarding";
 import { ProtectedRoute } from "../auth/protected-route";
@@ -27,6 +30,10 @@ export function AppRoutes() {
       <Route index element={<ProtectedRoute />} />
 
       <Route element={<AuthLayout />}>
+        <Route path="forgot-password" element={<EmailRequestPage />} />
+        <Route path="resend-verification" element={<EmailRequestPage verification />} />
+        <Route path="email-verified" element={<EmailVerifiedPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
         <Route path="auth/callback" element={<OAuthCallbackPage />} />
         <Route path="onboarding" element={<OnboardingPage />} />
         <Route path="sign-in" element={<SignInPage />} />
@@ -53,6 +60,7 @@ export function AppRoutes() {
       <Route path="student" element={<StudentLayout />}>
         <Route index element={<Navigate to="schedule" replace />} />
         <Route path="schedule" element={<StudentSchedulePage />} />
+        <Route path="settings" element={<SettingsPage />} />
         <Route path="balance" element={<StudentBalancePage />} />
       </Route>
 

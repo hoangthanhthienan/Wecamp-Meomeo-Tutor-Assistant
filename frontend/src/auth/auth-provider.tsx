@@ -4,7 +4,12 @@ import { AuthContext, type Profile } from "./auth-context";
 import { authClient, supabase, oauthCallbackError } from "../lib/supabase";
 import { ApiError, apiRequest } from "../services/api";
 import { accountView } from "./profile-state";
+import { shouldOfferOnboarding } from "./oauth";
+import { isRecoverySession, rememberRecovery } from "./recovery-session";
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [registrationRequested, setRegistrationRequested] = useState(() =>
+    window.location.pathname === "/auth/callback" && new URLSearchParams(window.location.search).get("intent") === "signup");
+  const [recovering, setRecovering] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [initialized, setInitialized] = useState(!supabase);
   const [callbackFailure, setCallbackFailure] = useState(oauthCallbackError);
@@ -26,9 +31,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!active) return;
       if (restored.error && !oauthCallbackError) setCallbackFailure("Unable to restore your sign-in. Please start again.");
       setSession(restored.data.session);
+      setRecovering(isRecoverySession(restored.data.session));
       setInitialized(true);
     }).catch(() => { if (active) { setCallbackFailure("Unable to restore your sign-in. Please start again."); setInitialized(true); } });
-    const { data } = supabase.auth.onAuthStateChange((_event, current) => {
+    const { data } = supabase.auth.onAuthStateChange((event, current) => {
+      if (event === "PASSWORD_RECOVERY") {
+        rememberRecovery(current);
+        setRecovering(true);
+      } else if (!current) {
+        rememberRecovery(null);
+        setRecovering(false);
+      } else if (event === "INITIAL_SESSION" || event === "SIGNED_IN") {
+        // SIGNED_IN can also fire when a tab regains focus with the same session.
+        const recovery = isRecoverySession(current);
+        setRecovering(recovery);
+        if (!recovery) rememberRecovery(null);
+      }
       setSession(current);
       if (!current) setProfile(null);
     });
@@ -45,20 +63,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .catch((error: unknown) => { if (active) {
           // Explicit access denial invalidates the profile. Temporary network/server
           // failures during refresh can retain the existing workspace.
-          if (error instanceof ApiError && [401, 403, 422].includes(error.status)) setProfile(null);
-          setNeedsOnboarding(error instanceof ApiError && error.status === 422);
+          if (error instanceof ApiError && [401, 403, 404, 422].includes(error.status)) setProfile(null);
+          setNeedsOnboarding(error instanceof ApiError && shouldOfferOnboarding(error.status, registrationRequested));
           setError(error instanceof Error ? error.message : "Unable to load profile.");
         } })
         .finally(() => { if (active) { setResolvedToken(accessToken); setLoading(false); } });
     }, 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [userId, accessToken, attempt]);
+  }, [userId, accessToken, attempt, registrationRequested]);
   const view = accountView({ userId, profile, initialized,
     pending: loading || Boolean(accessToken && resolvedToken !== accessToken), error, needsOnboarding });
-  async function signOut() {
-    const { error } = await authClient().auth.signOut();
+  async function signOut(scope: "local" | "global" = "global") {
+    const { error } = await authClient().auth.signOut({ scope });
     if (error) throw error;
-    setProfile(null); setSession(null);
+    rememberRecovery(null);
+    setRegistrationRequested(false); setRecovering(false); setProfile(null); setSession(null);
   }
-  return <AuthContext.Provider value={{ session, ...view, callbackFailure, retry: () => setAttempt((n) => n + 1), signOut }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ session, ...view, initialized, recovering, callbackFailure, retry: () => setAttempt((n) => n + 1), beginRegistration: () => setRegistrationRequested(true), signOut }}>{children}</AuthContext.Provider>;
 }

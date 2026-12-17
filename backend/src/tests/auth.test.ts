@@ -4,7 +4,7 @@ import express from "express";
 import type { User } from "@supabase/supabase-js";
 import { ensureProfile, type Profile, type ProfileStore } from "../services/profile-service.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
-const user: User = { app_metadata: {}, aud: "authenticated", created_at: "2026-12-17", id: "0de5d97d-7ee6-4321-8b91-17b68a966146", email: "test@example.com", email_confirmed_at: "2026-12-17", user_metadata: { full_name: "Test User", account_type: "STUDENT" } };
+const user: User = { app_metadata: { provider: "email" }, aud: "authenticated", created_at: "2026-12-17", id: "0de5d97d-7ee6-4321-8b91-17b68a966146", email: "test@example.com", email_confirmed_at: "2026-12-17", user_metadata: { full_name: "Test User", account_type: "STUDENT" } };
 function store() {
   let profile: Profile | null = null;
   return {
@@ -44,6 +44,8 @@ test("HTTP authentication and database role authorization", async () => {
     const response = await request("/me", "valid");
     assert.equal(response.status, 200);
     assert.equal((await response.json()).id, user.id);
+    const ownership = await request("/me?userId=another-user", "valid");
+    assert.equal((await ownership.json()).id, user.id);
     assert.equal((await request("/tutor", "valid")).status, 403);
     assert.equal((await request("/student", "valid")).status, 200);
   } finally { await new Promise<void>((resolve, reject) => server.close((e) => e ? reject(e) : resolve())); }
@@ -80,4 +82,40 @@ test("incomplete Google accounts cannot reach business routes until onboarding c
     identity = { ...identity, user_metadata: { account_type: "TUTOR" } };
     assert.equal((await request()).status, 200);
   } finally { await new Promise<void>((resolve, reject) => server.close((e) => e ? reject(e) : resolve())); }
+});
+
+test("Google sign-in never creates a profile, including with stale Tutor metadata", async () => {
+  const db = store();
+  const google = { ...user, app_metadata: { provider: "google", providers: ["google"] }, user_metadata: { full_name: "Google User", account_type: "TUTOR" } };
+  await assert.rejects(ensureProfile(google, db, false), { status: 404 });
+  assert.equal(await db.findUnique(), null);
+  const created = await ensureProfile({ ...google, user_metadata: { full_name: "Google User", account_type: "STUDENT" } }, db, true);
+  assert.equal(created.role, "STUDENT");
+  const returning = await ensureProfile(google, db, false);
+  assert.equal(returning.role, "STUDENT");
+  assert.equal(returning.id, user.id);
+});
+test("HTTP Google login rejects missing accounts until explicit registration", async () => {
+  const db = store();
+  let identity = { ...user, app_metadata: { provider: "google" }, user_metadata: { full_name: "Google User", account_type: "" } };
+  const app = express();
+  const getUser = async () => ({ data: { user: identity }, error: null });
+  app.get("/me", authenticate(getUser, db), (_req, res) => res.json(res.locals.profile));
+  app.post("/me/profile", authenticate(getUser, db, true), (_req, res) => res.json(res.locals.profile));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.on("listening", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const request = (path: string, method = "GET") => fetch(`http://127.0.0.1:${address.port}${path}`, { method, headers: { Authorization: "Bearer valid" } });
+    const missing = await request("/me");
+    assert.equal(missing.status, 404);
+    assert.match((await missing.json()).error, /does not exist/);
+    assert.equal(await db.findUnique(), null);
+    assert.equal((await request("/me/profile", "POST")).status, 422);
+    identity = { ...identity, user_metadata: { full_name: "Google User", account_type: "STUDENT" } };
+    assert.equal((await request("/me")).status, 404);
+    assert.equal((await request("/me/profile", "POST")).status, 200);
+    assert.equal((await (await request("/me")).json()).role, "STUDENT");
+  } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
 });

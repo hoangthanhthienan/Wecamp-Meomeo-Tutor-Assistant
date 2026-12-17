@@ -1,6 +1,6 @@
 # Supabase Auth setup
 
-1. Create/select the Supabase project. Enable the email/password provider and **Confirm email** under Authentication settings. Set minimum password length to 8 or stronger. Configure production SMTP for delivery.
+1. Create/select the Supabase project. Enable the email/password provider and **Confirm email** under Authentication settings. Configure the password policy to require at least 8 characters, uppercase and lowercase letters, a number, and a special character. The registration form validates these requirements; apply the same policy in Supabase to enforce it for direct Auth API requests. Spaces alone do not satisfy the special-character requirement. Configure production SMTP for delivery.
 2. Set the Site URL to the frontend origin. Allow `http://localhost:5173/sign-in` locally and the exact production `/sign-in` URL as redirect URLs. Verification links return to this page; the Supabase SDK consumes the confirmation session. Host the SPA with a fallback to `index.html`.
 3. Copy `frontend/.env.example` and `backend/.env.example` to `.env` in their respective directories. Set both Supabase URLs to the same project and use its publishable (or legacy anon) key. Never place database passwords, secret keys or service role keys in `VITE_*` variables. This implementation needs no Supabase service role key.
 4. Set backend `DATABASE_URL` to the same project's session pooler URL. Use a trusted server database credential that can access application tables despite RLS; keep it exclusively on the backend. Set `CLIENT_ORIGIN` and `VITE_SERVER_ORIGIN` for the deployment.
@@ -78,3 +78,30 @@ References: [Supabase Google provider](https://supabase.com/docs/guides/auth/soc
 - Documentation: `docs/supabase-auth.md`, `docs/api-contract.md`.
 
 No database migration, additional privileged credential, or custom identity merge endpoint is required.
+
+## Gmail SMTP and password management
+
+See [email delivery and password management](auth-email-password.md) for branded templates, dashboard configuration, recovery routes, reauthentication, and manual checks.
+
+## Google sign-in versus registration
+
+Google sign-in now uses `/auth/callback?intent=signin`. If no application profile exists, the API returns 404 with "This account does not exist in MeoDesk. Please create an account first." No application profile or default Tutor role is created. Google may still create a Supabase Auth identity as part of its supported OAuth flow; that identity alone does not grant application access. Existing profiles keep their roles.
+
+Google registration uses `/auth/callback?intent=signup`, then requires an explicit role selection on onboarding. Saving onboarding metadata is followed by authenticated `POST /api/me/profile` to initialize the application profile idempotently. Google profile reads never create profiles, even if stale metadata contains an account type. Verified email registrations continue to initialize from their explicit signup metadata.
+
+**Add both exact callback URLs to Supabase's redirect allowlist for each frontend origin:**
+
+- `http://localhost:5173/auth/callback?intent=signin`
+- `http://localhost:5173/auth/callback?intent=signup`
+- `https://YOUR-FRONTEND/auth/callback?intent=signin`
+- `https://YOUR-FRONTEND/auth/callback?intent=signup`
+
+Keep the existing email/recovery redirects. Google's own redirect stays the Supabase `/auth/v1/callback` URL. If the application callback is not allowlisted, Supabase can redirect to the Site URL instead, bypassing the intended callback page. Check the final browser URL when verifying this in the configured project.
+
+Manual regression: use a genuinely new Google identity on **Sign in with Google** and confirm the missing-account error plus no new `app_users` row. Use **Sign up with Google**, choose Student explicitly, complete the profile, and confirm exactly one Student row. Returning Google sign-in should retain the role. An existing profile from an earlier test is still a registered account; this change does not delete it or change its role. Email/password submission still calls only `signInWithPassword`; incorrect credentials remain generic because Supabase does not disclose whether the email exists.
+
+## Password form and restored sessions
+
+The sign-in page does not redirect merely because a profile is restored from browser storage. It shows the current account and an explicit Continue button. Email/password navigation requires a successful `signInWithPassword()` result and a profile with the same user ID. Failed/unknown credentials remain visible even if a previous Google session loads late. Supabase does not distinguish a nonexistent email from an incorrect password; the form reports that no account matches the credentials and offers registration.
+
+The Google button is outside the password form and has its own loading state. Enter in the password field submits only password login. DOM interaction tests cover button clicks, Enter submission, a late restored Tutor profile during a failed login, successful identity matching, and explicit continuation of an existing session. These tests mock Supabase; real credential and Google flows still need manual verification.
