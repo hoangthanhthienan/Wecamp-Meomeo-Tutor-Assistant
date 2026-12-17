@@ -50,7 +50,7 @@ Registration, email/password and Google sign-in, refresh and logout use the Supa
 
 Future business endpoints must enforce authentication, database roles and resource ownership. Student accounts do not gain roster access until linked through a future invitation workflow. Parent access and invitations are outside this implementation.
 
-Verification resend, recovery emails, recovery-token verification and password updates also use Supabase directly. Password changes reauthenticate with the current password, and successful password updates sign out the local session. No SMTP or password-management proxy endpoints are added. See [email and password setup](auth-email-password.md) for Gmail SMTP, HTML templates and recovery redirect configuration.
+Verification resend, recovery emails, recovery-token verification and password updates also use Supabase directly. Password changes reauthenticate with the current password, and successful password updates sign out the local session. No SMTP or password-management proxy endpoints are added. 
 
 ## 3. Student profiles and parent contacts
 

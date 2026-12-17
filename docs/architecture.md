@@ -46,15 +46,6 @@ The health check already uses routes, a controller, and a service. `backend/src/
 
 A session belongs directly to a student. Class grouping is an optional extension, not a prerequisite for scheduling or billing.
 
-## Data flow and consistency
-
-1. Scheduling creates a session and copies the student's current rate into its immutable `unitPrice`.
-2. Attendance records whether the student attended and stores feedback for that session.
-3. Finance calculates charges from attended sessions using their saved prices, then subtracts recorded payments.
-4. Calendar, dashboard, reports, and the portal read the same session, attendance, and payment data.
-
-Overlap checks and booking approval must run atomically with session creation. Attendance is unique per session. Archived students retain their history. Detailed write boundaries and migration requirements are listed in the API contract.
-
 ## Authentication and authorization
 
 React sends credentials directly to Supabase Auth. The SDK manages persistence and token refresh. Express verifies access tokens and confirmed email status, bootstraps the existing `app_users` record idempotently, and uses its database role for authorization. Both Tutor and Student can register. See [Supabase setup](supabase-auth.md) for the implemented flow and deployment requirements.
