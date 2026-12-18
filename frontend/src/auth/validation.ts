@@ -1,5 +1,11 @@
 export const PASSWORD_REQUIREMENTS = "At least 8 characters, including an uppercase letter, a lowercase letter, a number, and a special character.";
 
+export function validateEmail(email: string): string {
+  const value = email.trim();
+  return value.length <= 254 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value)
+    ? "" : "Enter a complete email address, such as name@example.com.";
+}
+
 export function validatePassword(password: string): string {
   const missing: string[] = [];
   if (password.length < 8) missing.push("at least 8 characters");

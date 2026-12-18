@@ -1,5 +1,5 @@
 import { googleOAuthOptions } from "../../auth/oauth";
-import { PASSWORD_REQUIREMENTS, validateRegistration } from "../../auth/validation";
+import { PASSWORD_REQUIREMENTS, validateEmail, validateRegistration } from "../../auth/validation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/ui/button";
@@ -14,11 +14,13 @@ import { homeFor, useAuth } from "../../auth/auth-context";
 import "./sign-in.css";
 
 export function SignInPage({ register = false }: { register?: boolean }) {
-  const { profile, loading, needsOnboarding, error: profileError, retry, signOut, session, recovering } = useAuth();
+  const { profile, loading, needsOnboarding, error: profileError, signOut, session, recovering } = useAuth();
   const [params] = useSearchParams();
   const [busyAction, setBusyAction] = useState<"google" | "password" | "account" | null>(null);
   const busy = busyAction !== null;
   const [error, setError] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [existingAccount, setExistingAccount] = useState(false);
   const navigate = useNavigate();
   const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(null);
   const [accountType, setAccountType] = useState("");
@@ -91,11 +93,16 @@ export function SignInPage({ register = false }: { register?: boolean }) {
     finally { if (attempt === googleAttempt.current) setBusyAction(null); }
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError(""); setAuthenticatedUserId(null);
+    event.preventDefault(); setError(""); setExistingAccount(false); setAuthenticatedUserId(null);
     const data = new FormData(event.currentTarget);
     const email = String(data.get("email")).trim();
     const password = String(data.get("password"));
     const fullName = String(data.get("fullName") ?? "").trim();
+    const emailValidation = validateEmail(email);
+    setEmailError(emailValidation);
+    if (emailValidation) return;
+    if (!password) { setError("Enter your password."); return; }
+    if (register && !accountType) { setError("Choose your account type."); return; }
     const validation = register ? validateRegistration(fullName, password, String(data.get("confirmation"))) : "";
     if (validation) { setError(validation); return; }
     googleAttempt.current += 1;
@@ -104,11 +111,17 @@ export function SignInPage({ register = false }: { register?: boolean }) {
       await prepareIdentity();
       const client = authClient();
       if (register) {
-        const { error } = await client.auth.signUp({ email, password, options: {
+        const { data: signup, error } = await client.auth.signUp({ email, password, options: {
           data: { full_name: fullName, account_type: data.get("accountType") },
           emailRedirectTo: `${window.location.origin}/email-verified`,
         } });
+        if (error?.code === "user_already_exists" || error?.code === "email_exists" ||
+          (!error && signup?.user?.identities?.length === 0)) {
+          setExistingAccount(true);
+          return;
+        }
         if (error) throw error;
+        if (!signup?.user) throw new Error("Unable to create your account. Please try again.");
         navigate("/resend-verification", { state: { email, sent: true } });
       } else {
         const { data, error } = await client.auth.signInWithPassword({ email, password });
@@ -128,16 +141,18 @@ export function SignInPage({ register = false }: { register?: boolean }) {
     <h1 className="heading">{register ? "Create account" : "Sign in"}</h1>
     <Button type="button" variant="secondary" loading={busyAction === "google"} disabled={loading || busy} onClick={() => { void google(); }}><span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-2)" }}><GoogleIcon />Continue with Google</span></Button>
     <div className="auth-divider"><span>OR</span></div>
-    <form onSubmit={submit} onChange={() => setFormStarted(true)} style={{ display: "grid", gap: "var(--space-4)" }} aria-busy={busyAction === "password" || loading}>
+    <form noValidate onSubmit={submit} onChange={() => { setFormStarted(true); setError(""); setExistingAccount(false); }} style={{ display: "grid", gap: "var(--space-4)" }} aria-busy={busyAction === "password" || loading}>
     {register && <><TextField name="fullName" label="Full name" autoComplete="name" required maxLength={100} />
       <AccountTypePicker value={accountType} onChange={setAccountType} disabled={busyAction === "password"} /></>}
-    <TextField name="email" label="Email" type="email" autoComplete="email" required maxLength={254} />
+    <TextField name="email" label="Email" type="email" autoComplete="email" required maxLength={254} error={emailError} onBlur={(event) => setEmailError(validateEmail(event.currentTarget.value))} onChange={() => setEmailError("")} />
     <PasswordField name="password" label="Password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={register ? "new-password" : "current-password"} required minLength={register ? 8 : undefined} hint={register ? PASSWORD_REQUIREMENTS : undefined} />
     {register && <PasswordField name="confirmation" label="Confirm password" matchValue={password} autoComplete="new-password" required />}
     {(error || profileError) && <Banner tone="danger">{error || profileError}</Banner>}
+    {existingAccount && <Banner tone="warning" title="This email is already registered">
+      Use your existing account to <Link to="/sign-in">sign in</Link>.
+    </Banner>}
     <Button type="submit" loading={busyAction === "password"} disabled={loading || busyAction === "password" || busyAction === "account"}>{register ? "Create account" : "Sign in"}</Button>
     </form>
-    {session && profileError && <><Button onClick={retry}>Retry profile</Button><Button onClick={() => { void signOut().catch((e: Error) => setError(e.message)); }}>Sign out</Button></>}
     {!register && <Link to="/forgot-password">Forgot password?</Link>}
     <p>{register ? "Already have an account? " : "New to MeoDesk? "}<Link to={register ? "/sign-in" : "/register"}>{register ? "Sign in" : "Create an account"}</Link></p>
   </section>;
