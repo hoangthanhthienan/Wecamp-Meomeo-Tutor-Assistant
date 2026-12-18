@@ -11,6 +11,7 @@ import {
   type Enrollment,
   type EnrollmentInput,
 } from "./enrollment-service";
+import { getInviteSummary, type ClassInviteState } from "./invitation-service";
 import { InviteDialog } from "./invite-dialog";
 import type { Student } from "./student-service";
 import { validateEnrollment, type EnrollmentErrors } from "./validate-enrollment";
@@ -31,6 +32,16 @@ function statusOf(enrollment: Enrollment, today: string) {
   return { label: "Active", tone: "success" };
 }
 
+const INVITE_BADGES: Record<
+  ClassInviteState,
+  { label: string; tone: "neutral" | "accent" | "success" | "warning" } | null
+> = {
+  none: null,
+  pending: { label: "Invite sent", tone: "accent" },
+  expired: { label: "Invite expired", tone: "warning" },
+  "correction-requested": { label: "Correction requested", tone: "warning" },
+};
+
 type EnrollmentsDialogProps = {
   student: Student;
   onClose: () => void;
@@ -47,6 +58,8 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [inviting, setInviting] = useState<Enrollment | null>(null);
+  const [linked, setLinked] = useState(false);
+  const [inviteByClass, setInviteByClass] = useState<Record<string, ClassInviteState>>({});
 
   useEffect(() => {
     Promise.all([listClassOptions(), listEnrollments(student.id)])
@@ -57,6 +70,17 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
       })
       .catch(() => setStatus("error"));
   }, [student.id]);
+
+  // Reload when the invite window closes, so the badges show what the tutor just did.
+  useEffect(() => {
+    if (inviting) return;
+    getInviteSummary(student.id)
+      .then((summary) => {
+        setLinked(summary.linked);
+        setInviteByClass(summary.byClass);
+      })
+      .catch(() => undefined);
+  }, [student.id, inviting]);
 
   function open(next: View) {
     setView(next);
@@ -187,6 +211,8 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
             {enrollments.length === 0 && <p>Not enrolled in any class yet.</p>}
             {enrollments.map((enrollment) => {
               const badge = statusOf(enrollment, today);
+              const inviteBadge = INVITE_BADGES[inviteByClass[enrollment.classId] ?? "none"];
+              const hasInvite = inviteBadge !== null;
               return (
                 <Card key={enrollment.id}>
                   <div style={{ display: "grid", gap: "var(--space-2)" }}>
@@ -194,15 +220,26 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
                       <strong>{className(enrollment.classId)}</strong>
                       <Badge tone={badge.tone as "neutral" | "accent" | "success"}>{badge.label}</Badge>
                     </div>
+                    {(linked || inviteBadge) && (
+                      <div>
+                        {linked ? (
+                          <Badge tone="success" icon="check">
+                            Account linked
+                          </Badge>
+                        ) : (
+                          inviteBadge && <Badge tone={inviteBadge.tone}>{inviteBadge.label}</Badge>
+                        )}
+                      </div>
+                    )}
                     <span>
                       {enrollment.endsOn
                         ? `${formatDate(enrollment.startsOn)} – ${formatDate(enrollment.endsOn)}`
                         : `From ${formatDate(enrollment.startsOn)}`}
                     </span>
-                    <div style={{ display: "flex", gap: "var(--space-2)" }}>
-                      {badge.label !== "Ended" && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+                      {badge.label !== "Ended" && !linked && (
                         <Button variant="secondary" size="sm" onClick={() => setInviting(enrollment)}>
-                          Invite
+                          {hasInvite ? "Resend invite" : "Invite"}
                         </Button>
                       )}
                       <Button variant="secondary" size="sm" onClick={() => open({ kind: "edit", enrollment })}>

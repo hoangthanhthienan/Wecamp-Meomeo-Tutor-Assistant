@@ -22,6 +22,7 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [linked, setLinked] = useState(false);
   const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const [correction, setCorrection] = useState<Invitation | null>(null);
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -33,7 +34,9 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
       .then((result) => {
         setLinked(result.linked);
         setInvitation(result.pending);
-        if (result.pending) setEmail(result.pending.recipientEmail);
+        setCorrection(result.correction);
+        const previous = result.pending ?? result.correction;
+        if (previous) setEmail(previous.recipientEmail);
         setStatus("ready");
       })
       .catch(() => setStatus("error"));
@@ -53,15 +56,15 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
     setSaveFailed(false);
     setCopy("idle");
     try {
-      setInvitation(
-        await createInvitation({
-          studentId: student.id,
-          classId,
-          studentName: student.fullName,
-          className,
-          recipientEmail,
-        }),
-      );
+      const created = await createInvitation({
+        studentId: student.id,
+        classId,
+        studentName: student.fullName,
+        className,
+        recipientEmail,
+      });
+      setInvitation(created);
+      setCorrection(null);
     } catch {
       setSaveFailed(true);
     } finally {
@@ -122,6 +125,13 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
         {status === "ready" && linked && (
           <Banner tone="success" title="Already linked">
             {student.fullName} has already connected an account. No invitation is needed.
+          </Banner>
+        )}
+
+        {status === "ready" && !linked && !invitation && correction && (
+          <Banner tone="warning" title="The student asked for a correction">
+            “{correction.correctionNote}” Fix the details, then create a new link. The old link no
+            longer works.
           </Banner>
         )}
 

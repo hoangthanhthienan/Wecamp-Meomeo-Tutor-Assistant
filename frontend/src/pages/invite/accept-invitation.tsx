@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
-import { Banner, Button } from "../../components/ui";
+import { Banner, Button, TextField } from "../../components/ui";
 import {
   acceptInvitation,
   openInvitation,
+  requestCorrection,
   type Invitation,
   type InvitationState,
 } from "../../features/students/invitation-service";
 
 const PROBLEMS: Record<
-  Exclude<InvitationState, "valid" | "accepted">,
+  Exclude<InvitationState, "valid" | "accepted" | "correction-requested">,
   { title: string; body: string }
 > = {
   "not-found": {
@@ -31,12 +32,17 @@ const PROBLEMS: Record<
   },
 };
 
+const MAX_NOTE = 500;
+
 export function AcceptInvitationPage() {
   const { token = "" } = useParams();
   const [state, setState] = useState<InvitationState | "loading" | "error">("loading");
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
+  const [note, setNote] = useState("");
+  const [noteError, setNoteError] = useState<string>();
 
   useEffect(() => {
     openInvitation(token)
@@ -53,6 +59,27 @@ export function AcceptInvitationPage() {
     setSaveFailed(false);
     try {
       setState(await acceptInvitation(token));
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function sendCorrection() {
+    const text = note.trim();
+    if (!text) {
+      setNoteError("Tell your tutor what needs fixing.");
+      return;
+    }
+    if (text.length > MAX_NOTE) {
+      setNoteError(`Use ${MAX_NOTE} characters or fewer.`);
+      return;
+    }
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      setState(await requestCorrection(token, text));
     } catch {
       setSaveFailed(true);
     } finally {
@@ -78,6 +105,14 @@ export function AcceptInvitationPage() {
     );
   }
 
+  if (state === "correction-requested") {
+    return (
+      <Banner tone="success" title="Your tutor has been asked to fix this">
+        Your tutor will update the details and send you a new link. This link no longer works.
+      </Banner>
+    );
+  }
+
   if (state !== "valid") {
     return (
       <Banner tone="warning" title={PROBLEMS[state].title}>
@@ -94,14 +129,51 @@ export function AcceptInvitationPage() {
         <strong>{invitation?.studentName}</strong>. Accept only if this is you and this is the class
         you expect.
       </p>
+      <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "var(--space-2) var(--space-4)", margin: 0 }}>
+        <dt>Class</dt>
+        <dd style={{ margin: 0 }}>{invitation?.className}</dd>
+        <dt>Tutor</dt>
+        <dd style={{ margin: 0 }}>{invitation?.tutorName}</dd>
+        <dt>Student profile</dt>
+        <dd style={{ margin: 0 }}>{invitation?.studentName}</dd>
+      </dl>
       {saveFailed && (
-        <Banner tone="danger" title="Could not accept">
+        <Banner tone="danger" title={correcting ? "Could not send" : "Could not accept"}>
           Check your connection and try again.
         </Banner>
       )}
-      <Button loading={saving} onClick={accept}>
-        Accept invitation
-      </Button>
+      {correcting ? (
+        <>
+          <TextField
+            label="What needs to be fixed? *"
+            hint="For example: wrong class, or this is not my profile."
+            multiline
+            value={note}
+            error={noteError}
+            onChange={(event) => {
+              setNote(event.target.value);
+              setNoteError(undefined);
+            }}
+          />
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+            <Button loading={saving} onClick={sendCorrection}>
+              Send to tutor
+            </Button>
+            <Button variant="secondary" onClick={() => setCorrecting(false)}>
+              Back
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+          <Button loading={saving} onClick={accept}>
+            Accept invitation
+          </Button>
+          <Button variant="secondary" onClick={() => setCorrecting(true)}>
+            Request correction
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
