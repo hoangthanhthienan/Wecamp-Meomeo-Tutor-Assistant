@@ -124,11 +124,60 @@
   justify-content: center;
   gap: var(--space-6);
   min-height: 100vh;
-  padding: var(--space-6);
+  min-height: 100svh;
+  padding: clamp(16px, 4vw, 24px);
+  background: var(--paper);
+  font: 400 16px/1.6 var(--font-sans);
 }
 
-.auth-layout__card {
-  width: min(100%, 420px);
+.auth-layout .auth-layout__card {
+  width: min(100%, 480px);
+  min-width: 0;
+  padding: clamp(20px, 5vw, 32px);
+  border-radius: var(--radius-xl);
+  overflow-wrap: anywhere;
+}
+
+.auth-layout .auth-layout__card h1 {
+  font: 700 clamp(26px, 5vw, 30px)/1.25 var(--font-display);
+}
+
+.auth-layout__card a,
+.auth-layout__card .pw-btn {
+  font: 700 16px/1.4 var(--font-sans);
+}
+
+.auth-layout__card .pw-btn {
+  min-height: 48px;
+  height: auto;
+  padding-block: var(--space-3);
+  white-space: normal;
+}
+
+.auth-layout__card .pw-label {
+  font: 600 14px/20px var(--font-sans);
+}
+
+.auth-layout__card .pw-input {
+  min-height: 48px;
+  font: 400 16px/24px var(--font-sans);
+}
+
+.auth-layout__card .pw-field__msg,
+.auth-layout__card .oauth-footnote,
+.auth-layout__card .pw-banner__body {
+  font: 400 14px/22px var(--font-sans);
+}
+
+.auth-layout__card .pw-banner__title,
+.auth-layout__card .pw-check__label,
+.auth-layout__card .logo-loader__message {
+  font: 600 16px/24px var(--font-sans);
+}
+
+.auth-layout__card .pw-banner__main,
+.auth-layout__card .pw-btn > span {
+  min-width: 0;
 }
 
 /* Page header and placeholders */

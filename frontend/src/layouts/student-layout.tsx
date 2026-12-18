@@ -15,6 +15,7 @@ export function StudentLayout() {
       <Sidebar
         items={studentNavItems}
         brandTo="/student/schedule"
+        settingsTo="/student/settings"
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
       />
