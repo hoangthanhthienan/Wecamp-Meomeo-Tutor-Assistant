@@ -1,0 +1,78 @@
+.lc-preview,
+.lc-list,
+.lc-times,
+.lc-box {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lc-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+}
+.lc-row {
+  display: flex;
+  align-items: end;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.lc-times {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.lc-box {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  gap: var(--space-2);
+  font: 400 14px/21px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.lc-box > .pw-badge {
+  justify-self: start;
+}
+.lc-dialog .pw-dialog__body > * {
+  flex-shrink: 0;
+}
+.lc-dialog .pw-dialog__foot {
+  flex-wrap: wrap;
+}
+.lc-dialog .pw-dp__pop {
+  position: static;
+  margin-top: var(--space-2);
+  box-shadow: none;
+}
+.lc-dialog .pw-mini {
+  width: min(100%, 300px);
+  margin: auto;
+}
+.lc-dialog .pw-mini__day {
+  padding: 0;
+  min-width: 0;
+}
+.lc-dialog .pw-mini__grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.lc-dialog {
+  max-height: calc(100dvh - 48px);
+}
+@media (max-width: 480px) {
+  .lc-dialog .pw-dialog__body,
+  .lc-dialog .pw-dialog__head,
+  .lc-dialog .pw-dialog__foot {
+    padding: var(--space-3);
+  }
+  .lc-dialog .pw-dialog__foot .pw-btn {
+    padding-inline: var(--space-2);
+  }
+}
+.lc-dialog .pw-dialog__desc {
+  text-wrap: balance;
+}
+.lc-dialog .pw-dialog__body {
+  overscroll-behavior: contain;
+}
+.lc-dialog .pw-dialog__body > .pw-banner {
+  overflow-wrap: anywhere;
+}

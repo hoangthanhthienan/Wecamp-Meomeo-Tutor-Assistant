@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 
 import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
@@ -74,7 +74,18 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const LessonPreview = import.meta.env.DEV
+  ? lazy(() => import("../../features/lesson-changes/preview"))
+  : null;
+
 export function UiPlaygroundPage() {
+  if (LessonPreview && new URLSearchParams(window.location.search).has("lesson-changes")) {
+    return <Suspense fallback="Loading lesson preview…"><LessonPreview /></Suspense>;
+  }
+  return <ComponentPlayground />;
+}
+
+function ComponentPlayground() {
   const [segment, setSegment] = useState("present");
   const [tab, setTab] = useState("students");
   const [radio, setRadio] = useState("week");
@@ -97,6 +108,7 @@ export function UiPlaygroundPage() {
         description="Preview of the shared components from the MeoDesk v3 design system."
       />
 
+      {import.meta.env.DEV && <a href="?lesson-changes">Preview lesson changes</a>}
       <Section title="Buttons">
         <Button>Add student</Button>
         <Button variant="secondary">Export PDF</Button>
