@@ -74,6 +74,9 @@
 .pw-input:disabled { background: var(--surface-sunken); color: var(--ink-muted); border-color: var(--line); cursor: not-allowed; }
 .pw-input--error { border-color: var(--danger); }
 .pw-input--success { border-color: var(--success); }
+.pw-input[type="number"]::-webkit-inner-spin-button,
+.pw-input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.pw-input[type="number"] { -moz-appearance: textfield; }
 .pw-select { appearance: none; -webkit-appearance: none; padding-right: 44px; cursor: pointer; }
 .pw-select__chev { position: absolute; right: 14px; color: var(--ink-muted); pointer-events: none; }
 .pw-field__msg { display: flex; align-items: flex-start; gap: 6px; margin: 0; font: 400 13px/20px var(--font-sans); }
