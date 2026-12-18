@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ALLOWED_POLICIES, CLASS_TYPES, TUITION_POLICIES } from "../constants/class-rules.js";
-import { ClassType, TuitionPolicy } from "../generated/prisma/client.js";
+import { ClassStatus, ClassType, TuitionPolicy } from "../generated/prisma/client.js";
+import { ClassError, resolveCapacity, serializeClass, validateCoverImagePath } from "../services/class-service.js";
 
 test("every class type has an entry in ALLOWED_POLICIES", () => {
   for (const ct of CLASS_TYPES) {
@@ -71,4 +72,59 @@ test("no duplicate policies per class type", () => {
     const unique = new Set(policies);
     assert.equal(unique.size, policies.length, `Duplicate policies in ${ct}`);
   }
+});
+
+test("validateCoverImagePath accepts valid storage paths and null/empty values", () => {
+  assert.equal(validateCoverImagePath(null), null);
+  assert.equal(validateCoverImagePath(undefined), null);
+  assert.equal(validateCoverImagePath("   "), null);
+  assert.equal(
+    validateCoverImagePath("  user-123/1710000000-abc123.webp  "),
+    "user-123/1710000000-abc123.webp",
+  );
+});
+
+test("validateCoverImagePath rejects traversal, leading slash, and non-string values", () => {
+  assert.throws(() => validateCoverImagePath("../secret.png"), ClassError);
+  assert.throws(() => validateCoverImagePath("/leading/slash.png"), ClassError);
+  assert.throws(() => validateCoverImagePath(123), ClassError);
+  assert.throws(() => validateCoverImagePath("a".repeat(501)), ClassError);
+});
+
+test("serializeClass includes coverImagePath", () => {
+  const now = new Date("2026-01-01T00:00:00.000Z");
+  const serialized = serializeClass({
+    id: "cls-1",
+    tutorId: "tutor-1",
+    name: "IELTS Speaking",
+    subject: "IELTS",
+    description: "Small group",
+    coverImagePath: "tutor-1/1710000000-xyz.webp",
+    classType: ClassType.FIXED_GROUP,
+    tuitionPolicy: TuitionPolicy.FIXED_MONTHLY,
+    tuitionAmount: BigInt(1500000),
+    capacity: 8,
+    plannedSessionCount: null,
+    selfEnrollmentEnabled: true,
+    publicCode: "ABC123",
+    status: ClassStatus.PUBLISHED,
+    publishedAt: now,
+    archivedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    _count: { enrollments: 3 },
+  });
+
+  assert.equal(serialized.coverImagePath, "tutor-1/1710000000-xyz.webp");
+  assert.equal(serialized.tuitionAmount, 1500000);
+  assert.equal(serialized.enrollmentCount, 3);
+});
+
+test("resolveCapacity defaults both private class types to 1", () => {
+  assert.equal(resolveCapacity(ClassType.FIXED_PRIVATE, null), 1);
+  assert.equal(resolveCapacity(ClassType.FIXED_PRIVATE, undefined), 1);
+  assert.equal(resolveCapacity(ClassType.FLEXIBLE_PRIVATE, null), 1);
+  assert.equal(resolveCapacity(ClassType.FLEXIBLE_PRIVATE, undefined), 1);
+  assert.equal(resolveCapacity(ClassType.FIXED_GROUP, null), null);
+  assert.equal(resolveCapacity(ClassType.FIXED_GROUP, 12), 12);
 });

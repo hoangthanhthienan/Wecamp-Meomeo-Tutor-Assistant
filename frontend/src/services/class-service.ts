@@ -10,11 +10,16 @@ export type ClassItem = {
   tutorId: string;
   name: string;
   subject: string | null;
+  description: string | null;
+  coverImagePath: string | null;
   classType: ClassType;
   tuitionPolicy: TuitionPolicy;
   tuitionAmount: number;
   capacity: number | null;
   totalSessions: number | null;
+  selfEnrollmentEnabled: boolean;
+  publicCode: string | null;
+  enrollmentCount: number;
   status: ClassStatus;
   publishedAt: string | null;
   archivedAt: string | null;
@@ -25,18 +30,24 @@ export type ClassItem = {
 export type CreateClassPayload = {
   name: string;
   subject?: string;
+  description?: string;
+  coverImagePath?: string | null;
   classType: ClassType;
   tuitionPolicy: TuitionPolicy;
   tuitionAmount: number;
   capacity?: number | null;
   totalSessions?: number | null;
+  selfEnrollmentEnabled?: boolean;
 };
 
 export type UpdateClassPayload = {
   name?: string;
   subject?: string | null;
+  description?: string | null;
+  coverImagePath?: string | null;
   tuitionAmount?: number;
   capacity?: number | null;
+  selfEnrollmentEnabled?: boolean;
   status?: ClassStatus;
 };
 
@@ -57,6 +68,17 @@ export const TUITION_POLICY_LABELS: Record<TuitionPolicy, string> = {
   PER_BOOKED_SESSION: "Per booked session",
   FIXED_COURSE_FEE: "Fixed course fee",
   ONE_TIME_WORKSHOP_FEE: "One-time fee",
+};
+
+export const TUITION_POLICY_SHORT: Record<TuitionPolicy, string> = {
+  FIXED_MONTHLY: "/ month",
+  PER_SCHEDULED_SESSION: "/ scheduled",
+  PER_ATTENDED_SESSION: "/ attended",
+  PER_SESSION: "/ session",
+  HOURLY: "/ hour",
+  PER_BOOKED_SESSION: "/ booked",
+  FIXED_COURSE_FEE: "/ course",
+  ONE_TIME_WORKSHOP_FEE: "One-time",
 };
 
 export const ALLOWED_POLICIES: Record<ClassType, TuitionPolicy[]> = {

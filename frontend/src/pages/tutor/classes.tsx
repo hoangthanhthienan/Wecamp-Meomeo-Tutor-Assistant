@@ -1,20 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 
+import defaultCover from "../../assets/class-cover-default.webp";
 import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
-import { Badge } from "../../components/ui/badge";
+import { Badge, type BadgeTone } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { ConfirmDialog, Dialog } from "../../components/ui/dialog";
+import { Icon } from "../../components/ui/icon";
 import { Menu } from "../../components/ui/menu";
 import { Select } from "../../components/ui/select";
-import { Table, type TableColumn } from "../../components/ui/table";
+import { Switch } from "../../components/ui/switch";
 import { TextField } from "../../components/ui/text-field";
 import { formatVND } from "../../lib/format";
+import { getPublicUrl, uploadFile, getAcceptString, getMaxSizeMB } from "../../services/storage-service";
 import {
   ALLOWED_POLICIES,
   CLASS_TYPE_LABELS,
   TUITION_POLICY_LABELS,
+  TUITION_POLICY_SHORT,
   createClass,
   fetchClasses,
   updateClass,
@@ -25,8 +29,6 @@ import {
   type TuitionPolicy,
 } from "../../services/class-service";
 
-type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
-
 const STATUS_BADGE: Record<ClassStatus, { tone: BadgeTone; label: string }> = {
   DRAFT: { tone: "neutral", label: "Draft" },
   PUBLISHED: { tone: "success", label: "Published" },
@@ -34,32 +36,57 @@ const STATUS_BADGE: Record<ClassStatus, { tone: BadgeTone; label: string }> = {
   ARCHIVED: { tone: "warning", label: "Archived" },
 };
 
+const STATUS_OPTIONS: { value: string; label: string }[] = [
+  { value: "", label: "All statuses" },
+  { value: "DRAFT", label: "Draft" },
+  { value: "PUBLISHED", label: "Published" },
+  { value: "COMPLETED", label: "Completed" },
+  { value: "ARCHIVED", label: "Archived" },
+];
+
+const TYPE_OPTIONS: { value: string; label: string }[] = [
+  { value: "", label: "All types" },
+  ...Object.entries(CLASS_TYPE_LABELS).map(([v, l]) => ({ value: v, label: l })),
+];
+
 const CLASS_TYPES: ClassType[] = ["FIXED_GROUP", "FIXED_PRIVATE", "FLEXIBLE_PRIVATE", "COURSE", "WORKSHOP"];
 
 type FormState = {
   name: string;
   subject: string;
+  description: string;
   classType: ClassType;
   tuitionPolicy: TuitionPolicy;
   tuitionAmount: string;
   capacity: string;
   totalSessions: string;
+  selfEnrollmentEnabled: boolean;
+  coverImagePath: string | null;
+  coverPreview: string | null;
 };
 
 const INITIAL_FORM: FormState = {
   name: "",
   subject: "",
+  description: "",
   classType: "FIXED_GROUP",
   tuitionPolicy: "FIXED_MONTHLY",
   tuitionAmount: "",
   capacity: "",
   totalSessions: "",
+  selfEnrollmentEnabled: false,
+  coverImagePath: null,
+  coverPreview: null,
 };
 
 export function ClassesPage() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+  const [filterType, setFilterType] = useState("");
 
   const [showCreate, setShowCreate] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassItem | null>(null);
@@ -98,6 +125,19 @@ export function ClassesPage() {
     }
   }
 
+  const filtered = useMemo(() => {
+    let result = classes;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      result = result.filter(
+        (c) => c.name.toLowerCase().includes(q) || (c.subject && c.subject.toLowerCase().includes(q)),
+      );
+    }
+    if (filterStatus) result = result.filter((c) => c.status === filterStatus);
+    if (filterType) result = result.filter((c) => c.classType === filterType);
+    return result;
+  }, [classes, search, filterStatus, filterType]);
+
   function openCreate() {
     setForm(INITIAL_FORM);
     setFormErrors({});
@@ -108,11 +148,15 @@ export function ClassesPage() {
     setForm({
       name: cls.name,
       subject: cls.subject ?? "",
+      description: cls.description ?? "",
       classType: cls.classType,
       tuitionPolicy: cls.tuitionPolicy,
       tuitionAmount: String(cls.tuitionAmount),
       capacity: cls.capacity != null ? String(cls.capacity) : "",
       totalSessions: cls.totalSessions != null ? String(cls.totalSessions) : "",
+      selfEnrollmentEnabled: cls.selfEnrollmentEnabled,
+      coverImagePath: cls.coverImagePath,
+      coverPreview: cls.coverImagePath ? getPublicUrl("class-covers", cls.coverImagePath) : null,
     });
     setFormErrors({});
     setEditingClass(cls);
@@ -125,12 +169,16 @@ export function ClassesPage() {
 
   function handleClassTypeChange(ct: ClassType) {
     const policies = ALLOWED_POLICIES[ct];
-    setForm((prev) => ({
-      ...prev,
-      classType: ct,
-      tuitionPolicy: policies[0],
-      capacity: ct === "FIXED_PRIVATE" ? "1" : ct === "FLEXIBLE_PRIVATE" ? "" : prev.capacity,
-    }));
+    setForm((prev) => {
+      const wasPrivate = prev.classType === "FIXED_PRIVATE" || prev.classType === "FLEXIBLE_PRIVATE";
+      const isPrivate = ct === "FIXED_PRIVATE" || ct === "FLEXIBLE_PRIVATE";
+      return {
+        ...prev,
+        classType: ct,
+        tuitionPolicy: policies[0],
+        capacity: isPrivate ? "1" : wasPrivate ? "" : prev.capacity,
+      };
+    });
   }
 
   async function handleSubmit() {
@@ -150,21 +198,28 @@ export function ClassesPage() {
     setFormErrors({});
     try {
       if (editingClass) {
+        const isPrivateEdit = editingClass.classType === "FIXED_PRIVATE" || editingClass.classType === "FLEXIBLE_PRIVATE";
         await updateClass(editingClass.id, {
           name: form.name.trim(),
           subject: form.subject.trim() || null,
+          description: form.description.trim() || null,
+          coverImagePath: form.coverImagePath,
           tuitionAmount: amount,
-          capacity: form.capacity ? Number(form.capacity) : null,
+          ...(isPrivateEdit ? {} : { capacity: form.capacity ? Number(form.capacity) : null }),
+          selfEnrollmentEnabled: form.selfEnrollmentEnabled,
         });
       } else {
         await createClass({
           name: form.name.trim(),
           subject: form.subject.trim() || undefined,
+          description: form.description.trim() || undefined,
+          coverImagePath: form.coverImagePath,
           classType: form.classType,
           tuitionPolicy: form.tuitionPolicy,
           tuitionAmount: amount,
           capacity: form.capacity ? Number(form.capacity) : null,
           totalSessions: form.totalSessions ? Number(form.totalSessions) : null,
+          selfEnrollmentEnabled: form.selfEnrollmentEnabled,
         });
       }
       closeForm();
@@ -206,28 +261,44 @@ export function ClassesPage() {
     }
   }
 
+  const coverInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
+
+  async function handleCoverUpload(file: File) {
+    setUploadingCover(true);
+    setFormErrors((prev) => {
+      if (!prev._form) return prev;
+      const next = { ...prev };
+      delete next._form;
+      return next;
+    });
+    try {
+      const { path, publicUrl } = await uploadFile("class-covers", file);
+      setForm((p) => ({ ...p, coverImagePath: path, coverPreview: publicUrl }));
+    } catch (err) {
+      setFormErrors((prev) => ({ ...prev, _form: err instanceof Error ? err.message : "Upload failed." }));
+    } finally {
+      setUploadingCover(false);
+    }
+  }
+
+  function handleCoverImgError(e: SyntheticEvent<HTMLImageElement>) {
+    if (e.currentTarget.dataset.fallbackApplied) return;
+    e.currentTarget.dataset.fallbackApplied = "true";
+    e.currentTarget.src = defaultCover;
+  }
+
+  function handleCoverRemove() {
+    setForm((p) => ({ ...p, coverImagePath: null, coverPreview: null }));
+  }
+
   const isEditing = !!editingClass;
   const dialogOpen = showCreate || isEditing;
   const allowedPolicies = ALLOWED_POLICIES[form.classType];
   const showCapacity = form.classType !== "FIXED_PRIVATE" && form.classType !== "FLEXIBLE_PRIVATE";
   const showTotalSessions = form.classType === "COURSE";
 
-  const columns: TableColumn<ClassItem>[] = [
-    { key: "name", header: "Name", strong: true },
-    { key: "classType", header: "Type", render: (r) => CLASS_TYPE_LABELS[r.classType] },
-    { key: "tuitionPolicy", header: "Policy", render: (r) => TUITION_POLICY_LABELS[r.tuitionPolicy] },
-    { key: "tuitionAmount", header: "Rate", align: "right", render: (r) => formatVND(r.tuitionAmount) },
-    {
-      key: "status",
-      header: "Status",
-      render: (r) => {
-        const cfg = STATUS_BADGE[r.status];
-        return <Badge tone={cfg.tone}>{cfg.label}</Badge>;
-      },
-    },
-  ];
-
-  function rowActions(cls: ClassItem) {
+  function cardMenu(cls: ClassItem) {
     const items = [
       { label: "Edit", icon: "edit" as const, onSelect: () => openEdit(cls), disabled: cls.status === "ARCHIVED" },
       ...(cls.status === "DRAFT"
@@ -251,7 +322,38 @@ export function ClassesPage() {
         actions={<Button icon="plus" onClick={openCreate}>New class</Button>}
       />
 
-      {error && <Card tone="sunken" padding="sm" className="mb-4"><p style={{ color: "var(--color-danger)" }}>{error}</p></Card>}
+      {error && (
+        <Card tone="sunken" padding="sm" className="mb-4">
+          <p style={{ color: "var(--danger)" }}>{error}</p>
+        </Card>
+      )}
+
+      {!loading && classes.length > 0 && (
+        <div className="classes-toolbar">
+          <TextField
+            label=""
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name or subject…"
+            icon="search"
+            className="classes-toolbar__search"
+          />
+          <Select
+            label=""
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            options={STATUS_OPTIONS}
+            className="classes-toolbar__filter"
+          />
+          <Select
+            label=""
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value)}
+            options={TYPE_OPTIONS}
+            className="classes-toolbar__filter"
+          />
+        </div>
+      )}
 
       {loading ? (
         <Card padding="lg"><p>Loading…</p></Card>
@@ -261,8 +363,72 @@ export function ClassesPage() {
           body="Create your first class to start managing tuition and schedules."
           action={<Button icon="plus" onClick={openCreate}>New class</Button>}
         />
+      ) : filtered.length === 0 ? (
+        <Card padding="lg" tone="sunken">
+          <p style={{ textAlign: "center", color: "var(--ink-muted)" }}>No classes match your filters.</p>
+        </Card>
       ) : (
-        <Table columns={columns} rows={classes} rowKey="id" rowActions={rowActions} />
+        <div className="classes-grid">
+          {filtered.map((cls) => {
+            const badge = STATUS_BADGE[cls.status];
+            const isPrivate = cls.classType === "FIXED_PRIVATE" || cls.classType === "FLEXIBLE_PRIVATE";
+            const capacity = cls.capacity != null ? String(cls.capacity) : isPrivate ? "1" : "∞";
+            return (
+              <Card key={cls.id} padding="none" className="class-card">
+                <div className="class-card__cover">
+                  <img
+                    src={cls.coverImagePath ? getPublicUrl("class-covers", cls.coverImagePath) : defaultCover}
+                    alt=""
+                    className="class-card__cover-img"
+                    onError={handleCoverImgError}
+                  />
+                  <div className="class-card__status">
+                    <Badge tone={badge.tone}>{badge.label}</Badge>
+                  </div>
+                </div>
+                <div className="class-card__header">
+                  <span className="class-card__type-tag">{CLASS_TYPE_LABELS[cls.classType]}</span>
+                  <div className="class-card__menu">{cardMenu(cls)}</div>
+                </div>
+                <div
+                  className="class-card__body"
+                  onClick={() => cls.status !== "ARCHIVED" && openEdit(cls)}
+                  role={cls.status !== "ARCHIVED" ? "button" : undefined}
+                  tabIndex={cls.status !== "ARCHIVED" ? 0 : undefined}
+                  onKeyDown={(e) => {
+                    if (cls.status !== "ARCHIVED" && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      openEdit(cls);
+                    }
+                  }}
+                >
+                  <h3 className="class-card__name">{cls.name}</h3>
+                  {cls.subject && <span className="class-card__subject-tag">{cls.subject}</span>}
+                  {cls.description && <p className="class-card__desc">{cls.description}</p>}
+                </div>
+                <div className="class-card__footer">
+                  <div className="class-card__meta">
+                    <span className="class-card__stat">
+                      <Icon name="wallet" size={14} />
+                      {formatVND(cls.tuitionAmount)}
+                      <span className="class-card__policy">{TUITION_POLICY_SHORT[cls.tuitionPolicy]}</span>
+                    </span>
+                    <span className="class-card__stat">
+                      <Icon name="users" size={14} />
+                      {cls.enrollmentCount} / {capacity}
+                    </span>
+                  </div>
+                  {cls.selfEnrollmentEnabled && (
+                    <span className="class-card__enroll-tag">
+                      <Icon name="link" size={12} />
+                      Open
+                    </span>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
       )}
 
       <Dialog
@@ -273,12 +439,48 @@ export function ClassesPage() {
         footer={
           <>
             <Button variant="secondary" onClick={closeForm}>Cancel</Button>
-            <Button loading={saving} onClick={handleSubmit}>{isEditing ? "Save" : "Create"}</Button>
+            <Button loading={saving} disabled={uploadingCover} onClick={handleSubmit}>{isEditing ? "Save" : "Create"}</Button>
           </>
         }
       >
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-          {formErrors._form && <p style={{ color: "var(--color-danger)", fontSize: "var(--text-sm)" }}>{formErrors._form}</p>}
+          {formErrors._form && <p style={{ color: "var(--danger)", font: "var(--text-body-sm)" }}>{formErrors._form}</p>}
+          <div className="cover-upload">
+            <img
+              src={form.coverPreview ?? defaultCover}
+              alt="Cover preview"
+              className="cover-upload__preview"
+              onError={handleCoverImgError}
+            />
+            <div className="cover-upload__actions">
+              <input
+                ref={coverInputRef}
+                type="file"
+                accept={getAcceptString("class-covers")}
+                className="pw-visually-hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleCoverUpload(file);
+                  e.target.value = "";
+                }}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="upload"
+                loading={uploadingCover}
+                onClick={() => coverInputRef.current?.click()}
+              >
+                {form.coverImagePath ? "Change cover" : "Upload cover"}
+              </Button>
+              {form.coverImagePath && (
+                <Button variant="secondary" size="sm" icon="trash" onClick={handleCoverRemove}>Remove</Button>
+              )}
+              <span style={{ font: "var(--text-caption)", color: "var(--ink-muted)" }}>
+                Max {getMaxSizeMB("class-covers")} MB
+              </span>
+            </div>
+          </div>
           <TextField
             label="Class name"
             value={form.name}
@@ -291,6 +493,13 @@ export function ClassesPage() {
             value={form.subject}
             onChange={(e) => setForm((p) => ({ ...p, subject: e.target.value }))}
             placeholder="e.g. IELTS, Math, Piano"
+          />
+          <TextField
+            label="Description (optional)"
+            value={form.description}
+            onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+            placeholder="A short description of the class"
+            multiline
           />
           {!isEditing && (
             <Select
@@ -336,6 +545,14 @@ export function ClassesPage() {
               placeholder="Number of sessions in the course"
             />
           )}
+          <div style={{ borderTop: "1px solid var(--line)", paddingTop: "var(--space-4)" }}>
+            <Switch
+              label="Allow self-enrollment"
+              hint="Students can join this class using a shared link."
+              checked={form.selfEnrollmentEnabled}
+              onChange={(e) => setForm((p) => ({ ...p, selfEnrollmentEnabled: e.target.checked }))}
+            />
+          </div>
         </div>
       </Dialog>
 
