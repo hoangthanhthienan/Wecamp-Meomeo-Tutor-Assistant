@@ -1,4 +1,4 @@
-import type { StudentInput } from "./student-service";
+import type { Student, StudentInput } from "./student-service";
 
 export type StudentFormValues = Record<keyof StudentInput, string>;
 export type StudentFormErrors = Partial<Record<keyof StudentInput, string>>;
@@ -45,4 +45,22 @@ export function toStudentInput(values: StudentFormValues): StudentInput {
     parentEmail: optional(values.parentEmail),
     notes: optional(values.notes),
   };
+}
+
+/** Lowercase and strip Vietnamese accents, so "duc" matches "Đức". */
+export function normalizeText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/đ/g, "d");
+}
+
+/** Students whose name equals the typed name, ignoring case, accents and extra spaces. */
+export function findSameName(fullName: string, students: Student[]): Student[] {
+  const wanted = normalizeText(fullName).replace(/\s+/g, " ").trim();
+  if (!wanted) return [];
+  return students.filter(
+    (student) => normalizeText(student.fullName).replace(/\s+/g, " ").trim() === wanted,
+  );
 }

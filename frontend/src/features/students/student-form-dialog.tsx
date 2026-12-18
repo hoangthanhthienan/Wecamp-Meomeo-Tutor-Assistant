@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Banner, Button, Dialog, TextField } from "../../components/ui";
 import type { Student, StudentInput } from "./student-service";
 import {
+  findSameName,
   toStudentInput,
   validateStudent,
   type StudentFormErrors,
@@ -12,6 +13,8 @@ import {
 type StudentFormDialogProps = {
   /** The student being edited, or null when adding a new one. */
   student: Student | null;
+  /** Students already saved; used to warn before adding the same name twice. */
+  existing: Student[];
   onSave: (input: StudentInput) => Promise<void>;
   onClose: () => void;
 };
@@ -25,7 +28,7 @@ const FIELDS: { key: keyof StudentInput; label: string; type?: string }[] = [
   { key: "notes", label: "Notes" },
 ];
 
-export function StudentFormDialog({ student, onSave, onClose }: StudentFormDialogProps) {
+export function StudentFormDialog({ student, existing, onSave, onClose }: StudentFormDialogProps) {
   const [values, setValues] = useState<StudentFormValues>({
     fullName: student?.fullName ?? "",
     phone: student?.phone ?? "",
@@ -37,6 +40,9 @@ export function StudentFormDialog({ student, onSave, onClose }: StudentFormDialo
   const [errors, setErrors] = useState<StudentFormErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+
+  // Shown while typing, so the tutor sees it before pressing Save.
+  const sameName = student ? [] : findSameName(values.fullName, existing);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -67,7 +73,7 @@ export function StudentFormDialog({ student, onSave, onClose }: StudentFormDialo
             Cancel
           </Button>
           <Button type="submit" form="student-form" loading={saving}>
-            Save
+            {sameName.length > 0 ? "Add anyway" : "Save"}
           </Button>
         </>
       }
@@ -81,6 +87,14 @@ export function StudentFormDialog({ student, onSave, onClose }: StudentFormDialo
         {saveFailed && (
           <Banner tone="danger" title="Could not save">
             Check your connection and try again.
+          </Banner>
+        )}
+        {sameName.length > 0 && (
+          <Banner tone="warning" title="A student with this name already exists">
+            {sameName
+              .map((s) => (s.phone ? `${s.fullName} (${s.phone})` : s.fullName))
+              .join(", ")}
+            . If this is the same person, close this form and edit or enroll them instead.
           </Banner>
         )}
         {FIELDS.map((field) => (

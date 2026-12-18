@@ -14,6 +14,7 @@ import {
 } from "../../components/ui";
 import { EnrollmentsDialog } from "../../features/students/enrollments-dialog";
 import { StudentFormDialog } from "../../features/students/student-form-dialog";
+import { normalizeText } from "../../features/students/validate-student";
 import {
   createStudent,
   listStudents,
@@ -22,19 +23,10 @@ import {
   type StudentInput,
 } from "../../features/students/student-service";
 
-/** Lowercase and strip Vietnamese accents, so "duc" matches "Đức". */
-function normalize(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/đ/g, "d");
-}
-
 function matches(student: Student, query: string): boolean {
   const fields = [student.fullName, student.phone, student.parentName, student.parentPhone];
-  const needle = normalize(query.trim());
-  return fields.some((field) => field && normalize(field).includes(needle));
+  const needle = normalizeText(query.trim());
+  return fields.some((field) => field && normalizeText(field).includes(needle));
 }
 
 const columns: TableColumn<Student>[] = [
@@ -159,6 +151,7 @@ export function StudentsPage() {
       {editing && (
         <StudentFormDialog
           student={editing === "new" ? null : editing}
+          existing={students}
           onSave={handleSave}
           onClose={() => setEditing(null)}
         />
