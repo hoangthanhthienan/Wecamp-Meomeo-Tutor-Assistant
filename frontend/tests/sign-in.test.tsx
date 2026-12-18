@@ -9,7 +9,7 @@ import { EmailVerifiedPage } from "../src/pages/auth/email-verified";
 import { OAuthCallbackPage } from "../src/pages/auth/oauth-callback";
 
 const auth = vi.hoisted(() => ({
-  signInWithPassword: vi.fn(), signInWithOAuth: vi.fn(), signUp: vi.fn(),
+  signInWithPassword: vi.fn(), signInWithOAuth: vi.fn(), signUp: vi.fn(), resetPasswordForEmail: vi.fn(),
 }));
 vi.mock("../src/lib/supabase", () => ({ authClient: () => ({ auth }) }));
 vi.mock("../src/auth/auth-context", async (importOriginal) => ({
@@ -48,6 +48,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("email/password sign-in", () => {
+  it("keeps only the sign-in action below a temporary profile error", () => {
+    const current = state();
+    current.session = { user: { id: "student" } } as NonNullable<typeof current.session>;
+    current.error = "Authentication service is temporarily unavailable. Please retry.";
+    vi.mocked(useAuth).mockReturnValue(current);
+    render(<Page />);
+    expect(screen.getByRole("alert").textContent).toContain(current.error);
+    expect(screen.getByRole("button", { name: "Sign in", exact: true })).toHaveProperty("disabled", false);
+    expect(screen.queryByRole("button", { name: "Retry profile" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+  });
   it.each(["", "?intent=signin", "?intent=signup"])("sends new Google users directly to role selection (callback: %s)", (query) => {
     const current = { ...state(), needsOnboarding: true };
     current.session = { user: { id: "new-google-user" } } as NonNullable<typeof current.session>;
@@ -99,7 +110,7 @@ describe("email/password sign-in", () => {
     expect(screen.getByRole("button", { name: "Use another account" })).toHaveProperty("disabled", false);
   });
   it("redirects successful signup to verification with the email prefilled", async () => {
-    auth.signUp.mockResolvedValue({ error: null });
+    auth.signUp.mockResolvedValue({ data: { user: { id: "new-user", identities: [{ provider: "email" }] }, session: null }, error: null });
     render(<Page register />);
     const user = await fill();
     await user.type(screen.getByLabelText("Full name"), "New Student");
@@ -259,4 +270,81 @@ describe("email/password sign-in", () => {
     expect(await screen.findByText("Tutor workspace")).toBeTruthy();
     expect(auth.signInWithPassword).not.toHaveBeenCalled();
   });
+});
+
+
+it("clears a stale credential error when either credential changes", async () => {
+  render(<Page />);
+  const user = await fill();
+  await user.click(screen.getByRole("button", { name: "Sign in", exact: true }));
+  await screen.findByRole("alert");
+  await user.type(screen.getByLabelText("Email"), "x");
+  expect(screen.queryByText(/No account matches/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Sign in", exact: true }));
+  await screen.findByRole("alert");
+  await user.type(screen.getByLabelText("Password"), "x");
+  expect(screen.queryByText(/No account matches/)).toBeNull();
+});
+
+it("rejects incomplete recovery emails without starting a cooldown", async () => {
+  localStorage.clear();
+  auth.resetPasswordForEmail.mockResolvedValue({ error: null });
+  render(<MemoryRouter><EmailRequestPage /></MemoryRouter>);
+  const user = userEvent.setup();
+  const email = screen.getByLabelText("Email");
+  await user.type(email, "test@example");
+  await user.click(screen.getByRole("button", { name: "Send reset link" }));
+  expect(email.getAttribute("aria-invalid")).toBe("true");
+  expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+  expect(localStorage.getItem("meodesk:recovery-cooldown")).toBeNull();
+  await user.type(email, ".com");
+  await user.click(screen.getByRole("button", { name: "Send reset link" }));
+  expect(auth.resetPasswordForEmail).toHaveBeenCalledWith("test@example.com", expect.anything());
+  localStorage.clear();
+});
+
+it("confirms the initial verification request and offers existing-account options", () => {
+  render(<MemoryRouter initialEntries={[{ pathname: "/resend-verification", state: { email: "test@example.com", sent: true } }]}><EmailRequestPage verification /></MemoryRouter>);
+  expect(screen.getByText("Check your inbox")).toBeTruthy();
+  expect(screen.getByText("test@example.com")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/sign-in");
+  expect(screen.getByRole("link", { name: "reset your password" }).getAttribute("href")).toBe("/forgot-password");
+});
+
+
+it.each([
+  { data: { user: { id: "obfuscated", identities: [] }, session: null }, error: null },
+  { data: { user: null, session: null }, error: { code: "user_already_exists", message: "User already registered" } },
+  { data: { user: null, session: null }, error: { code: "email_exists", message: "Email exists" } },
+])("keeps existing-email signup on registration with recovery options (%j)", async (response) => {
+  auth.signUp.mockResolvedValue(response);
+  render(<Page register />);
+  const user = await fill();
+  await user.type(screen.getByLabelText("Full name"), "Existing Student");
+  await user.click(screen.getByRole("radio", { name: /^Student/ }));
+  await user.type(screen.getByLabelText("Confirm password"), "UnknownPass1!");
+  await user.click(screen.getByRole("button", { name: "Create account", exact: true }));
+  expect(await screen.findByText("This email is already registered")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Verify your email" })).toBeNull();
+  expect(screen.getByRole("link", { name: "sign in", exact: true }).getAttribute("href")).toBe("/sign-in");
+  expect(screen.getByRole("button", { name: "Create account", exact: true })).toHaveProperty("disabled", false);
+  await user.type(screen.getByLabelText("Email"), "x");
+  expect(screen.queryByText("This email is already registered")).toBeNull();
+});
+
+
+it("clears registration errors when switching to sign in and back", async () => {
+  auth.signUp.mockResolvedValue({ data: { user: { identities: [] } }, error: null });
+  const page = render(<MemoryRouter><SignInPage register /></MemoryRouter>);
+  const user = await fill();
+  await user.type(screen.getByLabelText("Full name"), "Existing Student");
+  await user.click(screen.getByRole("radio", { name: /^Student/ }));
+  await user.type(screen.getByLabelText("Confirm password"), "UnknownPass1!");
+  await user.click(screen.getByRole("button", { name: "Create account", exact: true }));
+  expect(await screen.findByText("This email is already registered")).toBeTruthy();
+  page.rerender(<MemoryRouter><SignInPage /></MemoryRouter>);
+  expect(screen.queryByText("This email is already registered")).toBeNull();
+  expect(screen.getByLabelText("Password")).toHaveProperty("value", "");
+  page.rerender(<MemoryRouter><SignInPage register /></MemoryRouter>);
+  expect(screen.queryByText("This email is already registered")).toBeNull();
 });
