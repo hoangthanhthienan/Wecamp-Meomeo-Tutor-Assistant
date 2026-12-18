@@ -14,6 +14,10 @@ import { homeFor, useAuth } from "../../auth/auth-context";
 import "./sign-in.css";
 
 export function SignInPage({ register = false }: { register?: boolean }) {
+  return <SignInForm key={register ? "register" : "sign-in"} register={register} />;
+}
+
+function SignInForm({ register }: { register: boolean }) {
   const { profile, loading, needsOnboarding, error: profileError, signOut, session, recovering } = useAuth();
   const [params] = useSearchParams();
   const [busyAction, setBusyAction] = useState<"google" | "password" | "account" | null>(null);

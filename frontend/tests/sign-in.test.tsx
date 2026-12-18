@@ -326,8 +326,25 @@ it.each([
   await user.click(screen.getByRole("button", { name: "Create account", exact: true }));
   expect(await screen.findByText("This email is already registered")).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Verify your email" })).toBeNull();
-  expect(screen.getByRole("link", { name: "reset your password" }).getAttribute("href")).toBe("/forgot-password");
+  expect(screen.getByRole("link", { name: "sign in", exact: true }).getAttribute("href")).toBe("/sign-in");
   expect(screen.getByRole("button", { name: "Create account", exact: true })).toHaveProperty("disabled", false);
   await user.type(screen.getByLabelText("Email"), "x");
+  expect(screen.queryByText("This email is already registered")).toBeNull();
+});
+
+
+it("clears registration errors when switching to sign in and back", async () => {
+  auth.signUp.mockResolvedValue({ data: { user: { identities: [] } }, error: null });
+  const page = render(<MemoryRouter><SignInPage register /></MemoryRouter>);
+  const user = await fill();
+  await user.type(screen.getByLabelText("Full name"), "Existing Student");
+  await user.click(screen.getByRole("radio", { name: /^Student/ }));
+  await user.type(screen.getByLabelText("Confirm password"), "UnknownPass1!");
+  await user.click(screen.getByRole("button", { name: "Create account", exact: true }));
+  expect(await screen.findByText("This email is already registered")).toBeTruthy();
+  page.rerender(<MemoryRouter><SignInPage /></MemoryRouter>);
+  expect(screen.queryByText("This email is already registered")).toBeNull();
+  expect(screen.getByLabelText("Password")).toHaveProperty("value", "");
+  page.rerender(<MemoryRouter><SignInPage register /></MemoryRouter>);
   expect(screen.queryByText("This email is already registered")).toBeNull();
 });
