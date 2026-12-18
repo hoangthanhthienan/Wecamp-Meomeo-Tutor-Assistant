@@ -103,10 +103,7 @@ export function Attendance({ service }: { service: AttendanceService }) {
   ).length;
   return (
     <section className="attendance">
-      <PageHeader
-        title="Attendance"
-        description="Practice data · Changes last until you refresh this tab."
-      />
+      <PageHeader title="Attendance" />
       <div className="att-tools">
         <div className="att-date">
           <Button
