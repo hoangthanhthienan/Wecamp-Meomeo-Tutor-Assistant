@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 
 import { Banner, Button, Dialog, TextField } from "../../components/ui";
 import type { Student, StudentInput } from "./student-service";
@@ -89,27 +89,29 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
             Check your connection and try again.
           </Banner>
         )}
-        {sameName.length > 0 && (
-          <Banner tone="warning" title="A student with this name already exists">
-            {sameName
-              .map((s) => (s.phone ? `${s.fullName} (${s.phone})` : s.fullName))
-              .join(", ")}
-            . If this is the same person, close this form and edit or enroll them instead.
-          </Banner>
-        )}
         {FIELDS.map((field) => (
-          <TextField
-            key={field.key}
-            label={field.label}
-            type={field.type}
-            multiline={field.key === "notes"}
-            value={values[field.key]}
-            error={errors[field.key]}
-            onChange={(event) => {
-              setValues({ ...values, [field.key]: event.target.value });
-              setErrors({ ...errors, [field.key]: undefined });
-            }}
-          />
+          <Fragment key={field.key}>
+            <TextField
+              label={field.label}
+              type={field.type}
+              multiline={field.key === "notes"}
+              value={values[field.key]}
+              error={errors[field.key]}
+              onChange={(event) => {
+                setValues({ ...values, [field.key]: event.target.value });
+                setErrors({ ...errors, [field.key]: undefined });
+              }}
+            />
+            {/* Below the name field, so the field does not jump while the tutor types. */}
+            {field.key === "fullName" && sameName.length > 0 && (
+              <Banner tone="warning" title="A student with this name already exists">
+                {sameName
+                  .map((s) => (s.phone ? `${s.fullName} (${s.phone})` : s.fullName))
+                  .join(", ")}
+                . If this is the same person, close this form and edit or enroll them instead.
+              </Banner>
+            )}
+          </Fragment>
         ))}
       </form>
     </Dialog>

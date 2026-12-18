@@ -46,7 +46,21 @@ const columns: TableColumn<Student>[] = [
   { key: "parentPhone", header: "Parent phone", render: (student) => student.parentPhone ?? "—" },
 ];
 
+/** True on phone-width screens, where the table has no room for every column. */
+function useNarrowScreen(): boolean {
+  const query = "(max-width: 640px)";
+  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const update = () => setNarrow(list.matches);
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, []);
+  return narrow;
+}
+
 export function StudentsPage() {
+  const narrow = useNarrowScreen();
   const [students, setStudents] = useState<Student[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [query, setQuery] = useState("");
@@ -126,7 +140,7 @@ export function StudentsPage() {
           <Table<Student>
             caption="Students"
             rowKey="id"
-            columns={columns}
+            columns={narrow ? columns.slice(0, 2) : columns}
             rows={visible}
             empty={`No students match "${query.trim()}".`}
             rowActions={(student) => (
