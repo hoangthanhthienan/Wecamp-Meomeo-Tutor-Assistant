@@ -96,7 +96,7 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
           </Button>
           {status === "ready" && !linked && !invitation && (
             <Button type="submit" form="invite-form" loading={saving}>
-              Create invite link
+              {correction ? "Send a new link" : "Create invite link"}
             </Button>
           )}
           {status === "ready" && !linked && invitation && (
