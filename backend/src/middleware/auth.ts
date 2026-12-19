@@ -14,7 +14,13 @@ export function authenticate(verifyUser: (token: string) => Promise<{ data: { us
     if (!match) { res.status(401).json({ error: "A Bearer access token is required." }); return; }
     try {
       const { data, error } = await verifyUser(match[1]);
-      if (error || !data.user) { res.status(401).json({ error: "Your session is invalid or expired." }); return; }
+      if (error) {
+        const failure = error as { status?: number; name?: string };
+        const temporary = failure.name === "AuthRetryableFetchError" || failure.status === 0 || failure.status === 408 || failure.status === 429 || (typeof failure.status === "number" && failure.status >= 500);
+        if (temporary) { res.status(503).json({ error: "Authentication service is temporarily unavailable. Please retry." }); return; }
+        res.status(401).json({ error: "Your session is invalid or expired." }); return;
+      }
+      if (!data.user) { res.status(401).json({ error: "Your session is invalid or expired." }); return; }
       res.locals.profile = await ensureProfile(data.user, store, initialize);
     } catch (error) {
       if (error instanceof AccessError) { res.status(error.status).json({ error: error.message }); return; }

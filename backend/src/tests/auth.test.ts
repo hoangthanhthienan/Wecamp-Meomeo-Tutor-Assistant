@@ -119,3 +119,30 @@ test("HTTP Google continuation requests role selection before creating a profile
     assert.equal((await (await request("/me")).json()).role, "STUDENT");
   } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
 });
+
+
+test("temporary identity failures return 503 without loading the profile", async () => {
+  const failures = [{ status: 503 }, { status: 429 }, { status: 0 }, { name: "AuthRetryableFetchError" }, new TypeError("Network failure")];
+  let failure: unknown;
+  let lookedUp = false;
+  const db = store();
+  db.findUnique = async () => { lookedUp = true; return null; };
+  const app = express();
+  app.use(authenticate(async () => {
+    if (failure instanceof TypeError) throw failure;
+    return { data: { user: null }, error: failure };
+  }, db));
+  app.get("/me", (_req, res) => res.sendStatus(200));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.on("listening", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    for (const currentFailure of failures) {
+      failure = currentFailure;
+      const response: Response = await fetch(`http://127.0.0.1:${address.port}/me`, { headers: { Authorization: "Bearer valid" } });
+      assert.equal(response.status, 503);
+    }
+    assert.equal(lookedUp, false);
+  } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
+});
