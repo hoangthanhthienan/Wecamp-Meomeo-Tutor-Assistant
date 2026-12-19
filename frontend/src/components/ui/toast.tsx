@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { cx } from "../../lib/cx";
 import { FEEDBACK_ICON, type FeedbackTone } from "./feedback";
@@ -56,9 +56,18 @@ type ToastRegionProps = {
   toasts: ToastItem[];
   onDismiss?: (id: string | number) => void;
   inline?: boolean;
+  /** Dismiss each toast after this many milliseconds. Off by default. */
+  autoDismissMs?: number;
 };
 
-export function ToastRegion({ toasts, onDismiss, inline }: ToastRegionProps) {
+export function ToastRegion({ toasts, onDismiss, inline, autoDismissMs }: ToastRegionProps) {
+  // One timer per toast, restarted only when the set of toasts changes.
+  useEffect(() => {
+    if (!autoDismissMs || !onDismiss) return;
+    const timers = toasts.map((toast) => window.setTimeout(() => onDismiss(toast.id), autoDismissMs));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [toasts, autoDismissMs, onDismiss]);
+
   return (
     <div
       className={cx("pw-toastregion", inline && "pw-toastregion--inline")}

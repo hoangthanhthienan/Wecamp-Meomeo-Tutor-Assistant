@@ -118,6 +118,7 @@
 }
 
 .auth-layout {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -128,6 +129,22 @@
   padding: clamp(16px, 4vw, 24px);
   background: var(--paper);
   font: 400 16px/1.6 var(--font-sans);
+}
+
+.auth-layout__main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  width: 100%;
+}
+
+/* The red margin line hugs the edge here, so it never runs through the text. */
+.auth-layout .landing-paper__margin {
+  left: 20px;
 }
 
 .auth-layout .auth-layout__card {
