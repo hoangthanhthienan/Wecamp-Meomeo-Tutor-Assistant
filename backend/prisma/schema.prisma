@@ -175,6 +175,7 @@ model Student {
   tutorId     String        @map("tutor_id") @db.Uuid
   fullName    String        @map("full_name") @db.VarChar(100)
   phone       String?       @db.VarChar(30)
+  email       String?       @db.VarChar(254)
   parentName  String?       @map("parent_name")
   parentPhone String?       @map("parent_phone") @db.VarChar(30)
   parentEmail String?       @map("parent_email") @db.VarChar(254)

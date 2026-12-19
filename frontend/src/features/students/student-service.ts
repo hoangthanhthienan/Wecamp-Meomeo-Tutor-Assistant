@@ -3,6 +3,7 @@ import { authedRequest } from "../../services/authed";
 export type StudentInput = {
   fullName: string;
   phone: string | null;
+  email: string | null;
   parentName: string | null;
   parentPhone: string | null;
   parentEmail: string | null;

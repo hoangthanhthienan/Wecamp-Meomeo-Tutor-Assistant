@@ -1,7 +1,7 @@
 import { StudentStatus, type Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 import { ServiceError } from "./service-error.js";
-import { parseStudentInput, type StudentFields } from "./student-validation.js";
+import { hasContactPhone, parseStudentInput, PHONE_REQUIRED, type StudentFields } from "./student-validation.js";
 
 type StudentRow = Prisma.StudentGetPayload<{ include: { _count: { select: { access: true } } } }>;
 
@@ -10,6 +10,7 @@ export function serializeStudent(student: StudentRow) {
     id: student.id,
     fullName: student.fullName,
     phone: student.phone,
+    email: student.email,
     parentName: student.parentName,
     parentPhone: student.parentPhone,
     parentEmail: student.parentEmail,
@@ -55,8 +56,17 @@ export async function createStudent(tutorId: string, body: Record<string, unknow
 }
 
 export async function updateStudent(tutorId: string, studentId: string, body: Record<string, unknown>) {
-  await findOwnedStudent(tutorId, studentId);
+  const saved = await findOwnedStudent(tutorId, studentId);
   const { value, errors } = parseStudentInput(body, true);
+
+  // A patch that touches the phones must leave the profile with at least one. Archiving alone is fine.
+  const phone = "phone" in value ? value.phone : saved.phone;
+  const parentPhone = "parentPhone" in value ? value.parentPhone : saved.parentPhone;
+  const touchesPhone = "phone" in value || "parentPhone" in value;
+  if (touchesPhone && !hasContactPhone(phone, parentPhone) && !errors.phone && !errors.parentPhone) {
+    errors.phone = PHONE_REQUIRED;
+    errors.parentPhone = PHONE_REQUIRED;
+  }
 
   let status: StudentStatus | undefined;
   if ("status" in body) {

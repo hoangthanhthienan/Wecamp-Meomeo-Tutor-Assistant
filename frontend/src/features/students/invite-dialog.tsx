@@ -29,7 +29,7 @@ export function InviteDialog({ student, classNames, onBack, onClose }: InviteDia
   const [current, setCurrent] = useState<InviteStatus | null>(null);
   // The link exists only in the response that created it, so it is kept here.
   const [created, setCreated] = useState<CreatedInvitation | null>(null);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(student.email ?? "");
   const [emailError, setEmailError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");

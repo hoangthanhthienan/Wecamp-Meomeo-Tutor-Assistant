@@ -7,10 +7,13 @@ export type StudentFormErrors = Partial<Record<keyof StudentInput, string>>;
 const MAX_LENGTH: Partial<Record<keyof StudentInput, number>> = {
   fullName: 100,
   phone: 30,
+  email: 254,
   parentName: 100,
   parentPhone: 30,
   parentEmail: 254,
 };
+
+export const PHONE_REQUIRED = "Enter at least one phone number: the student's or a parent's.";
 
 /** Only digits, spaces, +, - and . are allowed in a phone number. */
 const PHONE_CHARS = /^[\d\s+\-.]+$/;
@@ -56,9 +59,17 @@ export function validateStudent(values: StudentFormValues): StudentFormErrors {
     }
   }
 
-  const email = values.parentEmail.trim();
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    errors.parentEmail = "Enter a valid email, e.g. name@example.com.";
+  for (const key of ["email", "parentEmail"] as const) {
+    const email = values[key].trim();
+    if (email && !errors[key] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors[key] = "Enter a valid email, e.g. name@example.com.";
+    }
+  }
+
+  // The tutor needs some way to reach the student or a parent.
+  if (!values.phone.trim() && !values.parentPhone.trim()) {
+    errors.phone = PHONE_REQUIRED;
+    errors.parentPhone = PHONE_REQUIRED;
   }
 
   return errors;
@@ -70,6 +81,7 @@ export function toStudentInput(values: StudentFormValues): StudentInput {
   return {
     fullName: values.fullName.trim(),
     phone: optional(values.phone),
+    email: optional(values.email),
     parentName: optional(values.parentName),
     parentPhone: optional(values.parentPhone),
     parentEmail: optional(values.parentEmail),
@@ -92,5 +104,16 @@ export function findSameName(fullName: string, students: Student[]): Student[] {
   if (!wanted) return [];
   return students.filter(
     (student) => normalizeText(student.fullName).replace(/\s+/g, " ").trim() === wanted,
+  );
+}
+
+/**
+ * Vietnamese names put the given name last ("Nguyễn Văn An" is "An"), so a class list
+ * reads in the order tutors call students. Ties fall back to the full name.
+ */
+export function compareByGivenName(a: { fullName: string }, b: { fullName: string }): number {
+  const given = (name: string) => name.trim().split(/\s+/).at(-1) ?? "";
+  return (
+    given(a.fullName).localeCompare(given(b.fullName), "vi") || a.fullName.localeCompare(b.fullName, "vi")
   );
 }

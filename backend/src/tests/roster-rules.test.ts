@@ -103,14 +103,17 @@ test("enrollment ranges overlap on shared days, ends included, open end means on
 });
 
 test("student input is trimmed, limited and checked", () => {
-  const ok = parseStudentInput({ fullName: "  Lan  ", phone: " ", parentEmail: "p@example.com" }, false);
+  const ok = parseStudentInput(
+    { fullName: "  Lan  ", phone: " ", parentPhone: "0901234567", parentEmail: "p@example.com" },
+    false,
+  );
   assert.deepEqual(ok.errors, {});
   assert.equal(ok.value.fullName, "Lan");
   assert.equal(ok.value.phone, null);
 
-  assert.ok(parseStudentInput({ fullName: "   " }, false).errors.fullName);
+  assert.ok(parseStudentInput({ fullName: "   ", phone: "0901234567" }, false).errors.fullName);
   assert.ok(parseStudentInput({ fullName: "x".repeat(101) }, false).errors.fullName);
-  assert.ok(parseStudentInput({ fullName: "Lan", parentEmail: "nope" }, false).errors.parentEmail);
+  assert.ok(parseStudentInput({ fullName: "Lan", phone: "0901234567", parentEmail: "nope" }, false).errors.parentEmail);
   assert.ok(parseStudentInput({ fullName: "Lan", phone: 5 }, false).errors.phone);
 });
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Badge, Banner, Button, Card, DatePicker, Dialog, Select } from "../../components/ui";
+import { Badge, Banner, Button, Card, DatePicker, Dialog, Select, StatusBadge, type StatusName } from "../../components/ui";
 import { formatDMY, parseISO, toISO } from "../../lib/date";
 import {
   createEnrollment,
@@ -26,10 +26,10 @@ function formatDate(iso: string): string {
   return formatDMY(parseISO(iso));
 }
 
-function statusOf(enrollment: Enrollment, today: string) {
-  if (enrollment.endsOn && enrollment.endsOn < today) return { label: "Ended", tone: "neutral" };
-  if (enrollment.startsOn > today) return { label: "Upcoming", tone: "accent" };
-  return { label: "Active", tone: "success" };
+function statusOf(enrollment: Enrollment, today: string): StatusName {
+  if (enrollment.endsOn && enrollment.endsOn < today) return "ended";
+  if (enrollment.startsOn > today) return "upcoming";
+  return "active";
 }
 
 const INVITE_BADGES: Record<
@@ -201,7 +201,7 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
           minHeight: view.kind === "list" ? undefined : "26rem",
         }}
       >
-        {status === "loading" && <p>Loading classes…</p>}
+        {status === "loading" && <p role="status">Loading classes…</p>}
 
         {status === "error" && (
           <Banner tone="danger" title="Could not load classes">
@@ -237,13 +237,13 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
               </div>
             )}
             {enrollments.map((enrollment) => {
-              const badge = statusOf(enrollment, today);
+              const enrollmentStatus = statusOf(enrollment, today);
               return (
                 <Card key={enrollment.id}>
                   <div style={{ display: "grid", gap: "var(--space-2)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)" }}>
                       <strong>{className(enrollment.classId)}</strong>
-                      <Badge tone={badge.tone as "neutral" | "accent" | "success"}>{badge.label}</Badge>
+                      <StatusBadge status={enrollmentStatus} />
                     </div>
                     <span>
                       {enrollment.endsOn

@@ -14,6 +14,7 @@ const student: Student = {
   id: "s1",
   fullName: "Minh Anh",
   phone: null,
+  email: null,
   parentName: null,
   parentPhone: null,
   parentEmail: null,

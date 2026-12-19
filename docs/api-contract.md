@@ -96,7 +96,7 @@ These endpoints replace the planned `/students` shapes above where they differ (
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/students?status=` | List students. Each has `linked` (an account is connected). |
-| `POST /api/students` | Create. `fullName` required (1-100); `phone`, `parentPhone` up to 30; `parentName` up to 100; `parentEmail` valid, up to 254; `notes`. |
+| `POST /api/students` | Create. `fullName` required (2-100, with a letter); `phone`, `parentPhone` up to 30 and a Vietnamese number (`0` + 9 digits or `+84` + 9 digits; spaces, `.` and `-` allowed), **at least one of the two is required**; `email`, `parentEmail` valid, up to 254; `parentName` up to 100; `notes`. A `PATCH` that changes the phones must leave at least one. Errors come back per field. |
 | `GET /api/students/:id`, `PATCH /api/students/:id` | Read; edit fields or set `status` to archive or restore. |
 | `DELETE /api/students/:id` | `204`. `409 RECORD_IN_USE` if the student has any enrollment, invitation or linked account: archive instead. |
 | `GET /api/class-options` | Published classes the tutor can enroll students in. |

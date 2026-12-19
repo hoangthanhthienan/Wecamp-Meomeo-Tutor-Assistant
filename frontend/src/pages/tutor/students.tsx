@@ -8,6 +8,7 @@ import {
   Banner,
   Button,
   Dialog,
+  Pagination,
   Table,
   TextField,
   ToastRegion,
@@ -16,7 +17,8 @@ import {
 } from "../../components/ui";
 import { EnrollmentsDialog } from "../../features/students/enrollments-dialog";
 import { StudentFormDialog } from "../../features/students/student-form-dialog";
-import { normalizeText, phoneDigits } from "../../features/students/validate-student";
+import { useNarrowScreen } from "../../hooks/use-narrow-screen";
+import { compareByGivenName, normalizeText, phoneDigits } from "../../features/students/validate-student";
 import {
   createStudent,
   deleteStudent,
@@ -38,6 +40,8 @@ function matches(student: Student, query: string): boolean {
   );
 }
 
+const PAGE_SIZE = 20;
+
 const columns: TableColumn<Student>[] = [
   {
     key: "fullName",
@@ -56,24 +60,36 @@ const columns: TableColumn<Student>[] = [
   { key: "parentPhone", header: "Parent phone", render: (student) => student.parentPhone ?? "—" },
 ];
 
-/** True on phone-width screens, where the table has no room for every column. */
-function useNarrowScreen(): boolean {
-  const query = "(max-width: 640px)";
-  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const update = () => setNarrow(list.matches);
-    list.addEventListener("change", update);
-    return () => list.removeEventListener("change", update);
-  }, []);
-  return narrow;
-}
+/** On a phone, the numbers sit under the name: the parent's phone is what a tutor needs most. */
+const narrowColumns: TableColumn<Student>[] = [
+  {
+    key: "fullName",
+    header: "Student",
+    strong: true,
+    render: (student) => (
+      <span style={{ display: "grid", gap: "var(--space-1)" }}>
+        <span style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+          <Avatar name={student.fullName} size="sm" />
+          {student.fullName}
+          {student.status === "ARCHIVED" && <Badge tone="neutral">Archived</Badge>}
+        </span>
+        {student.phone && <span>Student: {student.phone}</span>}
+        {student.parentPhone && (
+          <span>
+            Parent{student.parentName ? ` (${student.parentName})` : ""}: {student.parentPhone}
+          </span>
+        )}
+      </span>
+    ),
+  },
+];
 
 export function StudentsPage() {
   const narrow = useNarrowScreen();
   const [students, setStudents] = useState<Student[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   // null: dialog closed. "new": adding. A Student: editing that student.
   const [editing, setEditing] = useState<Student | "new" | null>(null);
   const [enrolling, setEnrolling] = useState<Student | null>(null);
@@ -141,7 +157,12 @@ export function StudentsPage() {
   const visible = students
     .filter((student) => showArchived || student.status === "ACTIVE")
     .filter((student) => matches(student, query))
-    .sort((a, b) => a.fullName.localeCompare(b.fullName, "vi"));
+    .sort(compareByGivenName);
+
+  // Long lists are split into pages; a new search or filter starts again from page 1.
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const addButton = (
     <Button icon="plus" onClick={() => setEditing("new")}>
@@ -157,7 +178,7 @@ export function StudentsPage() {
         actions={status === "ready" ? addButton : undefined}
       />
 
-      {status === "loading" && <p>Loading students…</p>}
+      {status === "loading" && <p role="status">Loading students…</p>}
 
       {status === "error" && (
         <Banner tone="danger" title="Could not load students">
@@ -181,13 +202,19 @@ export function StudentsPage() {
             aria-label="Search students"
             placeholder="Search by name or phone"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
           />
           <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
             <input
               type="checkbox"
               checked={showArchived}
-              onChange={(event) => setShowArchived(event.target.checked)}
+              onChange={(event) => {
+                setShowArchived(event.target.checked);
+                setPage(1);
+              }}
             />
             Show archived students
           </label>
@@ -199,8 +226,8 @@ export function StudentsPage() {
           <Table<Student>
             caption="Students"
             rowKey="id"
-            columns={narrow ? columns.slice(0, 2) : columns}
-            rows={visible}
+            columns={narrow ? narrowColumns : columns}
+            rows={pageRows}
             empty={`No students match "${query.trim()}".`}
             rowActions={(student) => (
               <span style={{ display: "inline-flex", gap: "var(--space-2)" }}>
@@ -233,6 +260,9 @@ export function StudentsPage() {
               </span>
             )}
           />
+          {pageCount > 1 && (
+            <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} aria-label="Students pages" />
+          )}
         </div>
       )}
 

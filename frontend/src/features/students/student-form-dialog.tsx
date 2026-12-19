@@ -1,4 +1,4 @@
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useRef, useState, type FormEvent } from "react";
 
 import { Banner, Button, Dialog, TextField } from "../../components/ui";
 import type { Student, StudentInput } from "./student-service";
@@ -19,19 +19,21 @@ type StudentFormDialogProps = {
   onClose: () => void;
 };
 
-const FIELDS: { key: keyof StudentInput; label: string; type?: string }[] = [
-  { key: "fullName", label: "Full name *" },
-  { key: "phone", label: "Student phone", type: "tel" },
-  { key: "parentName", label: "Parent name" },
-  { key: "parentPhone", label: "Parent phone", type: "tel" },
-  { key: "parentEmail", label: "Parent email" },
-  { key: "notes", label: "Notes" },
+const FIELDS: { key: keyof StudentInput; label: string; type?: string; placeholder: string }[] = [
+  { key: "fullName", label: "Full name *", placeholder: "e.g. Nguyễn Minh Anh" },
+  { key: "phone", label: "Student phone", type: "tel", placeholder: "e.g. 0901 234 567" },
+  { key: "email", label: "Student email", type: "email", placeholder: "e.g. minhanh@example.com" },
+  { key: "parentName", label: "Parent name", placeholder: "e.g. Nguyễn Văn Bình" },
+  { key: "parentPhone", label: "Parent phone", type: "tel", placeholder: "e.g. 0912 345 678" },
+  { key: "parentEmail", label: "Parent email", type: "email", placeholder: "e.g. parent@example.com" },
+  { key: "notes", label: "Notes", placeholder: "Anything worth remembering" },
 ];
 
 export function StudentFormDialog({ student, existing, onSave, onClose }: StudentFormDialogProps) {
   const [values, setValues] = useState<StudentFormValues>({
     fullName: student?.fullName ?? "",
     phone: student?.phone ?? "",
+    email: student?.email ?? "",
     parentName: student?.parentName ?? "",
     parentPhone: student?.parentPhone ?? "",
     parentEmail: student?.parentEmail ?? "",
@@ -40,6 +42,7 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
   const [errors, setErrors] = useState<StudentFormErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   // Shown while typing, so the tutor sees it before pressing Save.
   // When editing, the student being edited does not count as a duplicate of themselves.
@@ -54,7 +57,13 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
 
     const nextErrors = validateStudent(values);
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0) {
+      // Keyboard and screen reader users land on the first field to fix, not on the Save button.
+      requestAnimationFrame(() =>
+        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      );
+      return;
+    }
 
     setSaving(true);
     setSaveFailed(false);
@@ -84,6 +93,7 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
     >
       <form
         id="student-form"
+        ref={formRef}
         noValidate
         onSubmit={handleSubmit}
         style={{ display: "grid", gap: "var(--space-4)" }}
@@ -98,6 +108,7 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
             <TextField
               label={field.label}
               type={field.type}
+              placeholder={field.placeholder}
               multiline={field.key === "notes"}
               value={values[field.key]}
               error={errors[field.key]}
