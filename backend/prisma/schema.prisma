@@ -45,6 +45,7 @@ enum TuitionPolicy {
   FIXED_MONTHLY
   PER_SCHEDULED_SESSION
   PER_ATTENDED_SESSION
+  PER_SESSION
   HOURLY
   PER_BOOKED_SESSION
   FIXED_COURSE_FEE
@@ -231,6 +232,7 @@ model Class {
   coverImagePath        String?       @map("cover_image_path")
   classType             ClassType     @map("class_type")
   tuitionPolicy         TuitionPolicy @map("tuition_policy")
+  tuitionAmount         BigInt        @default(0) @map("tuition_amount")
   capacity              Int?
   selfEnrollmentEnabled Boolean       @default(false) @map("self_enrollment_enabled")
   publicCode            String?       @unique @map("public_code") @db.VarChar(64)
