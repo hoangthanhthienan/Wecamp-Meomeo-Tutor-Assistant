@@ -6,6 +6,7 @@ import { Icon, type IconName } from "./icon";
 
 const SESSION_ICON: Record<SessionStatus, IconName | null> = {
   scheduled: null,
+  completed: "check",
   present: "check",
   absent: "x",
   makeup: "repeat",
@@ -15,6 +16,7 @@ const SESSION_ICON: Record<SessionStatus, IconName | null> = {
 
 const SESSION_LABEL: Record<SessionStatus, string> = {
   scheduled: "Scheduled",
+  completed: "Completed",
   present: "Present",
   absent: "Absent",
   makeup: "Make-up session",

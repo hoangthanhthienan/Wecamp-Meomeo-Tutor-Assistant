@@ -1,14 +1,39 @@
 import { addDays, formatDMY, mondayOf, parseISO } from "../src/lib/date";
 import { DatePicker } from "../src/components/ui/date-picker";
-import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LessonDetails } from "../src/features/scheduling/lesson-details";
 import { ScheduleEditor } from "../src/features/scheduling/schedule-editor";
 import { CalendarPage } from "../src/pages/tutor/calendar";
-import { availableMakeupStudents, lessonStudents, affectedLessons, buildPreview, conflictsFor, initialDraft, sampleLessons } from "../src/features/scheduling/schedule-model";
+import { CLASSES, canChargeMakeupSeparately, isPrivateClass, availableMakeupStudents, lessonStudents, affectedLessons, buildPreview, conflictsFor, initialDraft, sampleLessons } from "../src/features/scheduling/schedule-model";
+
+
+const calendarStore = vi.hoisted(() => ({ lessons: [] as import("../src/features/scheduling/schedule-model").Lesson[] }));
+vi.mock("../src/services/class-service", async (original) => ({
+  ...await original<typeof import("../src/services/class-service")>(),
+  fetchClasses: vi.fn(async () => CLASSES.map(item => ({ ...item, status: "PUBLISHED", enrollmentCount: item.students.length }))),
+}));
+vi.mock("../src/services/scheduling-service", () => ({
+  fetchCalendar: vi.fn(async () => calendarStore.lessons.map(item => ({ ...item }))),
+  fetchLessonHistory: vi.fn(async () => []),
+  previewCalendarSchedule: vi.fn(async () => {}),
+  saveCalendarLesson: vi.fn(async () => ({})),
+  cancelCalendarLesson: vi.fn(async (id: string) => {
+    calendarStore.lessons = calendarStore.lessons.map(item => item.id === id ? { ...item, status: "cancelled" } : item);
+    return {};
+  }),
+}));
+beforeEach(() => { window.history.replaceState(null, "", "/"); calendarStore.lessons = sampleLessons(); });
+async function renderCalendar() {
+  render(<CalendarPage />);
+  const target = calendarStore.lessons[0];
+  await screen.findByRole("button", { name: `Manage Math 9 on ${target.date}` });
+}
 
 afterEach(cleanup);
 const lessons = sampleLessons(new Date(2026, 11, 14));
+const privateAbsence = { ...lessons.find((lesson) => lesson.classId === "english")!, absentStudents: ["Binh Tran"] };
 
 async function pickAgendaDate(user: ReturnType<typeof userEvent.setup>, label: string, iso: string) {
   const trigger = screen.getByRole("button", { name: label, exact: true });
@@ -63,14 +88,14 @@ it("reschedules one occurrence or following occurrences without self-conflicts o
 });
 
 it("links a make-up to a single recorded absence and requires confirmation of a valid extra fee", () => {
-  const original = lessons[0];
-  const draft = { ...initialDraft(original.date, original), date: "2026-12-15", fee: "additional" as const, amount: "0" };
+  const original = privateAbsence;
+  const draft = { ...initialDraft(original.date, original), date: "2026-12-16", fee: "additional" as const, amount: "0" };
   expect(buildPreview(draft, "makeup", lessons, original).error).toMatch(/fee/);
   const makeup = buildPreview({ ...draft, amount: "150000" }, "makeup", lessons, original).lessons[0];
-  expect(makeup.student).toBe("An Nguyen");
+  expect(makeup.student).toBe("Binh Tran");
   expect(makeup.originalId).toBe(original.id);
   expect(makeup.amount).toBe(150000);
-  expect(buildPreview({ ...draft, students: ["Chi Le"] }, "makeup", lessons, original).error).toMatch(/absence/);
+  expect(buildPreview({ ...draft, students: ["An Nguyen"] }, "makeup", lessons, original).error).toMatch(/absence/);
   expect(buildPreview({ ...draft, amount: "150000" }, "makeup", [...lessons, makeup], original).error).toMatch(/already/);
 });
 
@@ -95,13 +120,13 @@ it("previews and confirms a lesson using the existing form components", async ()
   await user.click(screen.getByRole("button", { name: "Preview & check conflicts" }));
   expect(screen.getByText("No schedule conflicts")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Confirm 1 lesson(s)" }));
-  expect(onSave).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ date: "2026-12-20" })]), "create");
+  expect(onSave).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ date: "2026-12-20" })]), "create", expect.any(Object), expect.any(String));
 });
 
 it("cancels a lesson only after confirmation and keeps it in the agenda", async () => {
   const user = userEvent.setup();
   const target = sampleLessons().find((lesson) => lesson.classId === "english")!;
-  render(<CalendarPage />);
+  await renderCalendar();
   await user.click(screen.getByRole("button", { name: `Manage English 7 on ${target.date}` }));
   await user.click(screen.getByRole("button", { name: "Cancel lesson" }));
   await user.click(screen.getByRole("button", { name: "Keep lessons" }));
@@ -109,14 +134,14 @@ it("cancels a lesson only after confirmation and keeps it in the agenda", async 
   await user.click(screen.getByRole("button", { name: "Cancel lesson" }));
   await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
   const manage = screen.getByRole("button", { name: `Manage English 7 on ${target.date}` });
-  expect(within(manage.closest("tr")!).getByText("Cancelled")).toBeTruthy();
+  await waitFor(() => expect(within(manage.closest("tr")!).getByText("Cancelled")).toBeTruthy());
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("requires a valid additional fee and previews the selected student's make-up", async () => {
   const onSave = vi.fn();
   const user = userEvent.setup();
-  render(<ScheduleEditor mode="makeup" date="2026-12-14" original={lessons[0]} lessons={lessons} onSave={onSave} onClose={vi.fn()} />);
+  render(<ScheduleEditor mode="makeup" date="2026-12-14" original={privateAbsence} lessons={lessons} onSave={onSave} onClose={vi.fn()} />);
   await user.click(screen.getByRole("radio", { name: "Charge separately" }));
   await user.click(screen.getByRole("button", { name: "Preview & check conflicts" }));
   expect(screen.getByText("Enter an additional fee greater than zero.")).toBeTruthy();
@@ -125,12 +150,12 @@ it("requires a valid additional fee and previews the selected student's make-up"
   await user.type(screen.getByRole("spinbutton", { name: "Additional fee per student (VND)" }), "150000");
   await user.click(screen.getByRole("button", { name: "Preview & check conflicts" }));
   await user.click(screen.getByRole("button", { name: "Confirm 1 lesson(s)" }));
-  expect(onSave).toHaveBeenCalledWith([expect.objectContaining({ student: "An Nguyen", originalId: "math-0", fee: "additional", amount: 150000 })], "makeup");
+  expect(onSave).toHaveBeenCalledWith([expect.objectContaining({ student: "Binh Tran", originalId: "english-0", fee: "additional", amount: 150000 })], "makeup", expect.any(Object), expect.any(String));
 });
 
 it("searches student names and combines agenda filters without filtering the calendar", async () => {
   const user = userEvent.setup();
-  render(<CalendarPage />);
+  await renderCalendar();
   const agenda = screen.getByRole("table", { name: "Lesson agenda" });
   const calendar = screen.getByRole("group", { name: "Week schedule" });
   await user.type(screen.getByRole("searchbox", { name: "Search lessons" }), "  an NGUYEN  ");
@@ -149,7 +174,7 @@ it("searches student names and combines agenda filters without filtering the cal
 
 it("defaults agenda dates to the active calendar period and resets pagination when it changes", async () => {
   const user = userEvent.setup();
-  render(<CalendarPage />);
+  await renderCalendar();
   const week = mondayOf(new Date());
   expect(screen.getByRole("button", { name: "Start date", exact: true }).textContent).toBe(formatDMY(week));
   expect(screen.getByRole("button", { name: "End date", exact: true }).textContent).toBe(formatDMY(addDays(week, 6)));
@@ -177,7 +202,7 @@ it("defaults agenda dates to the active calendar period and resets pagination wh
 });
 it("uses compact months for the year and opens the selected month", async () => {
   const user = userEvent.setup();
-  render(<CalendarPage />);
+  await renderCalendar();
   await user.click(within(screen.getByRole("radiogroup", { name: "Calendar mode" })).getByRole("radio", { name: "Year" }));
   const year = new Date().getFullYear();
   const january = screen.getByRole("group", { name: `January ${year}` });
@@ -205,7 +230,7 @@ it("keeps date picker navigation and date selection after sharing the mini calen
 
 it("allows an independent inclusive date range and can return to calendar dates", async () => {
   const user = userEvent.setup();
-  render(<CalendarPage />);
+  await renderCalendar();
   const target = sampleLessons()[2];
   await pickAgendaDate(user, "End date", target.date);
   await pickAgendaDate(user, "Start date", target.date);
@@ -223,7 +248,7 @@ it("allows an independent inclusive date range and can return to calendar dates"
 });
 it("hides attendance summaries on the calendar, highlights absences neutrally, and opens full attendance", async () => {
   const user = userEvent.setup();
-  render(<CalendarPage />);
+  await renderCalendar();
   const calendar = screen.getByRole("group", { name: "Week schedule" });
   const lesson = within(calendar).getByRole("button", { name: /Math 9,.*has student absences/ });
   expect(lesson.classList.contains("pw-session--absent")).toBe(false);
@@ -240,13 +265,12 @@ it("hides attendance summaries on the calendar, highlights absences neutrally, a
   expect(within(dialog).getByText(/1h 30m/)).toBeTruthy();
   await user.click(within(dialog).getByText("Change history"));
   expect(within(dialog).getByText("No changes yet.")).toBeTruthy();
-  await user.click(within(dialog).getByRole("button", { name: "Schedule make-up" }));
-  expect(screen.getByRole("checkbox", { name: "An Nguyen" })).toHaveProperty("checked", true);
+  expect(within(dialog).queryByRole("button", { name: "Schedule make-up" })).toBeNull();
 });
 
 it("shows attendance as read-only in lesson details", async () => {
   const user = userEvent.setup();
-  render(<CalendarPage />);
+  await renderCalendar();
   const target = sampleLessons()[0];
   await user.click(screen.getByRole("button", { name: `Manage Math 9 on ${target.date}` }));
   const dialog = screen.getByRole("dialog", { name: "Math 9" });
@@ -255,11 +279,11 @@ it("shows attendance as read-only in lesson details", async () => {
   expect(within(dialog).queryByRole("button", { name: "Edit attendance" })).toBeNull();
   expect(within(dialog).queryByRole("button", { name: "Save attendance" })).toBeNull();
   expect(within(dialog).queryByRole("combobox")).toBeNull();
-  expect(within(dialog).getByRole("button", { name: "Schedule make-up" })).toBeTruthy();
+  expect(within(dialog).queryByRole("button", { name: "Schedule make-up" })).toBeNull();
 });
 it("paginates lessons with numbered pages and previous/next controls, resetting when filters change", async () => {
   const user = userEvent.setup();
-  render(<CalendarPage />);
+  await renderCalendar();
   const sample = sampleLessons();
   await pickAgendaDate(user, "End date", sample[5].date);
   await pickAgendaDate(user, "Start date", sample[0].date);
@@ -285,58 +309,54 @@ it("paginates lessons with numbered pages and previous/next controls, resetting 
   expect(within(pager).getByRole("button", { name: "Page 1" }).getAttribute("aria-current")).toBe("page");
   expect(within(agenda).getAllByRole("row")).toHaveLength(4);
 });
-it("creates one shared make-up with the selected roster and per-student fees", () => {
-  const original = { ...lessons[0], absentStudents: ["An Nguyen", "Chi Le"], presentStudents: [] };
-  const draft = { ...initialDraft(original.date, original), date: "2026-12-15", students: ["An Nguyen", "Chi Le"],
-    fee: "additional" as const, amount: "150000" };
-  const preview = buildPreview(draft, "makeup", lessons, original);
-  expect(preview.error).toBe("");
-  expect(preview.lessons).toHaveLength(1);
-  const makeup = preview.lessons[0];
-  expect(lessonStudents(makeup)).toEqual(["An Nguyen", "Chi Le"]);
-  expect(makeup.originalId).toBe(original.id);
-  expect(makeup.feePerStudent).toBe(150000);
-  expect(makeup.amount).toBe(300000);
-  expect(conflictsFor(preview.lessons, lessons)).toHaveLength(0);
+it("allows make-ups only for explicit Fixed Private and Flexible Private class types", () => {
+  expect(isPrivateClass("FIXED_PRIVATE")).toBe(true);
+  expect(isPrivateClass("FLEXIBLE_PRIVATE")).toBe(true);
+  for (const type of ["FIXED_GROUP", "COURSE", "WORKSHOP", undefined] as const) expect(isPrivateClass(type)).toBe(false);
+  const original = lessons[0];
+  const draft = { ...initialDraft(original.date, original), date: "2026-12-15" };
+  expect(buildPreview(draft, "makeup", lessons, original).error).toMatch(/Private classes only/);
+  expect(availableMakeupStudents(original, lessons)).toEqual([]);
+  expect(buildPreview({ ...draft, classId: "english" }, "makeup", lessons, original).lessons).toEqual([]);
+});
+
+it("limits a private make-up to one recorded absence and permits replacement after cancellation", () => {
+  const original = privateAbsence;
+  const draft = { ...initialDraft(original.date, original), date: "2026-12-16" };
+  expect(buildPreview({ ...draft, students: ["Binh Tran", "An Nguyen"] }, "makeup", lessons, original).error).toMatch(/exactly one/);
+  expect(buildPreview({ ...draft, students: [] }, "makeup", lessons, original).error).toMatch(/exactly one/);
+  const makeup = buildPreview(draft, "makeup", lessons, original).lessons[0];
+  expect(lessonStudents(makeup)).toEqual(["Binh Tran"]);
+  expect(makeup.amount).toBe(0);
   expect(availableMakeupStudents(original, [...lessons, makeup])).toEqual([]);
   expect(buildPreview(draft, "makeup", [...lessons, makeup], original).error).toMatch(/already/);
   expect(buildPreview(draft, "makeup", [...lessons, { ...makeup, status: "cancelled" }], original).error).toBe("");
-  expect(buildPreview({ ...draft, students: [] }, "makeup", lessons, original).error).toMatch(/at least one/);
-  const single = buildPreview({ ...draft, students: ["An Nguyen"], fee: "included" }, "makeup", lessons, original).lessons[0];
-  expect(lessonStudents(single)).toEqual(["An Nguyen"]);
-  expect(single.amount).toBe(0);
-  expect(availableMakeupStudents(original, [...lessons, single])).toEqual(["Chi Le"]);
 });
 
-it("selects multiple absent students with checkboxes and reviews one shared lesson", async () => {
-  const original = { ...lessons[0], absentStudents: ["An Nguyen", "Chi Le"], presentStudents: [] };
+it("shows the make-up action for a private absence and selects only its student", async () => {
   const user = userEvent.setup();
+  const onMakeup = vi.fn();
+  const details = render(<LessonDetails lesson={privateAbsence} onMakeup={onMakeup} onClose={vi.fn()} onReschedule={vi.fn()} onCancel={vi.fn()} />);
+  await user.click(screen.getByRole("button", { name: "Schedule make-up" }));
+  expect(onMakeup).toHaveBeenCalledOnce();
+  details.unmount();
   const onSave = vi.fn();
-  render(<ScheduleEditor mode="makeup" date={original.date} original={original} lessons={lessons} onSave={onSave} onClose={vi.fn()} />);
-  expect(screen.getByRole("checkbox", { name: "An Nguyen" })).toHaveProperty("checked", true);
-  await user.click(screen.getByRole("checkbox", { name: "Chi Le" }));
-  expect(screen.getByText(/2 selected/)).toBeTruthy();
-  await user.click(screen.getByRole("radio", { name: "Charge separately" }));
-  await user.type(screen.getByRole("spinbutton", { name: "Additional fee per student (VND)" }), "150000");
+  render(<ScheduleEditor mode="makeup" date={privateAbsence.date} original={privateAbsence} lessons={lessons} onSave={onSave} onClose={vi.fn()} />);
+  expect(screen.getByRole("checkbox", { name: "Binh Tran" })).toHaveProperty("checked", true);
+  expect(screen.queryByRole("button", { name: "Select all students" })).toBeNull();
+  await user.click(screen.getByRole("checkbox", { name: "Binh Tran" }));
   await user.click(screen.getByRole("button", { name: "Preview & check conflicts" }));
-  expect(screen.getByText("An Nguyen")).toBeTruthy();
-  expect(screen.getByText("Chi Le")).toBeTruthy();
-  expect(screen.getByText(/per student × 2 students/)).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "Confirm 1 lesson(s)" }));
-  expect(onSave).toHaveBeenCalledWith([expect.objectContaining({ makeupStudents: ["An Nguyen", "Chi Le"], amount: 300000 })], "makeup");
+  expect(screen.getByText("Select exactly one student with a recorded absence.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Confirm 0 lesson(s)" })).toHaveProperty("disabled", true);
+  expect(onSave).not.toHaveBeenCalled();
 });
 
-it("prevents empty make-up selection and excludes students who already have a make-up", async () => {
-  const original = { ...lessons[0], absentStudents: ["An Nguyen", "Chi Le"], presentStudents: [] };
-  const existing = buildPreview({ ...initialDraft(original.date, original), date: "2026-12-15" }, "makeup", lessons, original).lessons[0];
-  const user = userEvent.setup();
+it("blocks a group make-up even if its editor is opened directly", async () => {
   const onSave = vi.fn();
-  render(<ScheduleEditor mode="makeup" date={original.date} original={original} lessons={[...lessons, existing]} onSave={onSave} onClose={vi.fn()} />);
-  expect(screen.queryByRole("checkbox", { name: "An Nguyen" })).toBeNull();
-  expect(screen.getByRole("checkbox", { name: "Chi Le" })).toHaveProperty("checked", true);
-  await user.click(screen.getByRole("checkbox", { name: "Chi Le" }));
+  const user = userEvent.setup();
+  render(<ScheduleEditor mode="makeup" date={lessons[0].date} original={lessons[0]} lessons={lessons} onSave={onSave} onClose={vi.fn()} />);
   await user.click(screen.getByRole("button", { name: "Preview & check conflicts" }));
-  expect(screen.getByText("Select at least one student with a recorded absence.")).toBeTruthy();
+  expect(screen.getByText("Make-up is available for Private classes only.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Confirm 0 lesson(s)" })).toHaveProperty("disabled", true);
   expect(onSave).not.toHaveBeenCalled();
 });
@@ -359,4 +379,26 @@ it("opens the date picker outside the dialog scroll area and closes it without c
   expect(screen.getByRole("dialog", { name: "Schedule lessons" })).toBeTruthy();
   expect(onClose).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Start date", exact: true }));
+});
+
+for (const policy of ["FIXED_MONTHLY", "PER_SESSION"] as const) it(`allows only included make-ups for ${policy}`, async () => {
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  const classes = [{ id: privateAbsence.classId, name: "Private class", classType: "FIXED_PRIVATE" as const, tuitionPolicy: policy, students: ["Binh Tran"] }];
+  render(<ScheduleEditor mode="makeup" date={privateAbsence.date} original={privateAbsence} classes={classes} lessons={lessons} onSave={onSave} onClose={vi.fn()} />);
+  const separately = screen.getByRole("radio", { name: /Charge separately/ });
+  expect(separately).toHaveProperty("disabled", true);
+  await user.click(separately);
+  expect(screen.getByRole("radio", { name: /Included in existing fee/ })).toHaveProperty("checked", true);
+  expect(screen.queryByRole("spinbutton", { name: "Additional fee per student (VND)" })).toBeNull();
+  const draft = { ...initialDraft(privateAbsence.date, privateAbsence), date: "2026-12-16", fee: "additional" as const, amount: "150000" };
+  expect(buildPreview(draft, "makeup", lessons, privateAbsence, classes).error).toBe("This tuition policy allows included make-ups only.");
+  await user.click(screen.getByRole("button", { name: "Preview & check conflicts" }));
+  await user.click(screen.getByRole("button", { name: "Confirm 1 lesson(s)" }));
+  expect(onSave).toHaveBeenCalledWith([expect.objectContaining({ fee: "included", amount: 0 })], "makeup", expect.objectContaining({ fee: "included" }), expect.any(String));
+});
+
+it("allows separate make-up fees only for supported rate policies", () => {
+  for (const policy of ["PER_SCHEDULED_SESSION", "PER_ATTENDED_SESSION", "HOURLY", "PER_BOOKED_SESSION"] as const) expect(canChargeMakeupSeparately(policy)).toBe(true);
+  for (const policy of ["FIXED_MONTHLY", "PER_SESSION", "FIXED_COURSE_FEE", "ONE_TIME_WORKSHOP_FEE", undefined] as const) expect(canChargeMakeupSeparately(policy)).toBe(false);
 });

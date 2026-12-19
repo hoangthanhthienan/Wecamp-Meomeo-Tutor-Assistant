@@ -3,6 +3,7 @@ import type { IconName } from "./icon";
 
 export type StatusName =
   | "scheduled"
+  | "completed"
   | "present"
   | "absent"
   | "makeup"
@@ -19,6 +20,7 @@ const STATUS: Record<
   StatusName,
   { tone: BadgeTone; icon: IconName; en: string; vi: string }
 > = {
+  completed: { tone: "neutral", icon: "check-circle", en: "Completed", vi: "?? ho?n th?nh" },
   scheduled: { tone: "neutral", icon: "clock", en: "Scheduled", vi: "Đã lên lịch" },
   present: { tone: "success", icon: "check-circle", en: "Present", vi: "Có mặt" },
   absent: { tone: "danger", icon: "x-circle", en: "Absent", vi: "Vắng" },
