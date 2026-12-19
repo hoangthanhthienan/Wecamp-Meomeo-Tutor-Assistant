@@ -9,10 +9,12 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function createSessionVerifier(verifyClaims: VerifyClaims, findSessionUser: SessionUserLookup, issuer: string) {
   return async (token: string) => {
     const { data, error } = await verifyClaims(token);
+    // Preserve retryable SDK failures for the middleware's 503 response.
+    if (error) return { data: { user: null }, error };
     const claims = data?.claims;
     const now = Date.now() / 1000;
     const audience = claims?.aud;
-    if (error || !claims || claims.iss !== issuer ||
+    if (!claims || claims.iss !== issuer ||
       !(audience === "authenticated" || (Array.isArray(audience) && audience.includes("authenticated"))) ||
       claims.role !== "authenticated" ||
       typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp <= now ||

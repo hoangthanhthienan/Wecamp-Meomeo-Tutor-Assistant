@@ -28,6 +28,17 @@ function token(overrides: Record<string, unknown> = {}, key = privateKey) {
   return `${input}.${sign("sha256", Buffer.from(input), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
 }
 
+test("JWT verifier preserves temporary auth failures without querying the database", async () => {
+  for (const error of [{ status: 503 }, { status: 429 }, { status: 0 }, { name: "AuthRetryableFetchError" }]) {
+    const verify = createSessionVerifier(async () => ({ data: null, error }), async () => {
+      assert.fail("Failed verification must not query the database");
+    }, issuer);
+    const result = await verify("token");
+    assert.equal(result.error, error);
+    assert.equal(result.data.user, null);
+  }
+});
+
 test("verified JWT looks up the exact session and user on every request", async () => {
   let active = true;
   let lookups = 0;
