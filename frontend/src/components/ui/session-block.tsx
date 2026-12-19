@@ -28,6 +28,7 @@ type SessionBlockProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   status?: SessionStatus;
   subject?: string;
   note?: string;
+  hasAbsences?: boolean;
   selected?: boolean;
   compact?: boolean;
   conflict?: boolean;
@@ -39,6 +40,7 @@ export function SessionBlock({
   status = "scheduled",
   subject,
   note,
+  hasAbsences,
   selected,
   compact,
   conflict,
@@ -55,11 +57,12 @@ export function SessionBlock({
         `pw-session--${status}`,
         compact && "pw-session--compact",
         conflict && "pw-session--conflict",
+        hasAbsences && "pw-session--has-absences",
         selected && "is-selected",
         className,
       )}
       aria-pressed={selected ? "true" : undefined}
-      aria-label={`${student}, ${time}, ${SESSION_LABEL[status]}${conflict ? ", overlaps another session" : ""}`}
+      aria-label={`${student}, ${time}, ${SESSION_LABEL[status]}${hasAbsences ? ", has student absences" : ""}${note ? `, ${note}` : ""}${conflict ? ", overlaps another session" : ""}`}
       {...rest}
     >
       <span className="pw-session__time pw-num">
