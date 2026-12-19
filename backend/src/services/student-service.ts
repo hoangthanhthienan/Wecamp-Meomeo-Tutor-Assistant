@@ -1,0 +1,91 @@
+import { StudentStatus, type Prisma } from "../generated/prisma/client.js";
+import { prisma } from "../config/prisma.js";
+import { ServiceError } from "./service-error.js";
+import { parseStudentInput, type StudentFields } from "./student-validation.js";
+
+type StudentRow = Prisma.StudentGetPayload<{ include: { _count: { select: { access: true } } } }>;
+
+export function serializeStudent(student: StudentRow) {
+  return {
+    id: student.id,
+    fullName: student.fullName,
+    phone: student.phone,
+    parentName: student.parentName,
+    parentPhone: student.parentPhone,
+    parentEmail: student.parentEmail,
+    notes: student.notes,
+    status: student.status,
+    linked: student._count.access > 0,
+  };
+}
+
+const withLinks = { _count: { select: { access: true } } } as const;
+
+export async function listStudents(tutorId: string, status?: StudentStatus) {
+  const rows = await prisma.student.findMany({
+    where: { tutorId, ...(status ? { status } : {}) },
+    include: withLinks,
+    orderBy: { fullName: "asc" },
+  });
+  return rows.map(serializeStudent);
+}
+
+export async function findOwnedStudent(tutorId: string, studentId: string) {
+  const student = await prisma.student.findFirst({ where: { id: studentId, tutorId }, include: withLinks });
+  if (!student) throw new ServiceError(404, "NOT_FOUND", "Student not found.");
+  return student;
+}
+
+export async function getStudent(tutorId: string, studentId: string) {
+  return serializeStudent(await findOwnedStudent(tutorId, studentId));
+}
+
+function invalid(errors: Record<string, string>): never {
+  throw new ServiceError(400, "VALIDATION_ERROR", "Invalid input.", errors);
+}
+
+export async function createStudent(tutorId: string, body: Record<string, unknown>) {
+  const { value, errors } = parseStudentInput(body, false);
+  if (Object.keys(errors).length > 0) invalid(errors);
+  const created = await prisma.student.create({
+    data: { tutorId, ...(value as StudentFields) },
+    include: withLinks,
+  });
+  return serializeStudent(created);
+}
+
+export async function updateStudent(tutorId: string, studentId: string, body: Record<string, unknown>) {
+  await findOwnedStudent(tutorId, studentId);
+  const { value, errors } = parseStudentInput(body, true);
+
+  let status: StudentStatus | undefined;
+  if ("status" in body) {
+    if (body.status !== StudentStatus.ACTIVE && body.status !== StudentStatus.ARCHIVED) {
+      errors.status = "Status must be ACTIVE or ARCHIVED.";
+    } else {
+      status = body.status;
+    }
+  }
+  if (Object.keys(errors).length > 0) invalid(errors);
+
+  const updated = await prisma.student.update({
+    where: { id: studentId },
+    data: { ...value, ...(status ? { status } : {}) },
+    include: withLinks,
+  });
+  return serializeStudent(updated);
+}
+
+/** A student with any enrollment, invitation or account link is archived instead of deleted. */
+export async function deleteStudent(tutorId: string, studentId: string) {
+  await findOwnedStudent(tutorId, studentId);
+  const [enrollments, invitations, access] = await Promise.all([
+    prisma.enrollment.count({ where: { studentId } }),
+    prisma.invitation.count({ where: { studentId } }),
+    prisma.studentAccess.count({ where: { studentId } }),
+  ]);
+  if (enrollments + invitations + access > 0) {
+    throw new ServiceError(409, "RECORD_IN_USE", "This student has records and can only be archived.");
+  }
+  await prisma.student.delete({ where: { id: studentId } });
+}

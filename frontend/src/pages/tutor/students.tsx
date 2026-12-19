@@ -4,8 +4,10 @@ import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
 import {
   Avatar,
+  Badge,
   Banner,
   Button,
+  Dialog,
   Table,
   TextField,
   ToastRegion,
@@ -17,7 +19,9 @@ import { StudentFormDialog } from "../../features/students/student-form-dialog";
 import { normalizeText } from "../../features/students/validate-student";
 import {
   createStudent,
+  deleteStudent,
   listStudents,
+  setStudentStatus,
   updateStudent,
   type Student,
   type StudentInput,
@@ -38,6 +42,7 @@ const columns: TableColumn<Student>[] = [
       <span style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
         <Avatar name={student.fullName} size="sm" />
         {student.fullName}
+        {student.status === "ARCHIVED" && <Badge tone="neutral">Archived</Badge>}
       </span>
     ),
   },
@@ -68,6 +73,10 @@ export function StudentsPage() {
   const [editing, setEditing] = useState<Student | "new" | null>(null);
   const [enrolling, setEnrolling] = useState<Student | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [showArchived, setShowArchived] = useState(false);
+  const [deleting, setDeleting] = useState<Student | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [actionError, setActionError] = useState("");
 
   useEffect(() => {
     listStudents()
@@ -93,7 +102,35 @@ export function StudentsPage() {
     setEditing(null);
   }
 
+  async function toggleArchived(student: Student) {
+    setActionError("");
+    try {
+      const updated = await setStudentStatus(student.id, student.status === "ACTIVE" ? "ARCHIVED" : "ACTIVE");
+      setStudents((current) => current.map((s) => (s.id === updated.id ? updated : s)));
+      setToasts((current) => [
+        ...current,
+        { id: Date.now(), tone: "success", title: updated.status === "ARCHIVED" ? "Student archived" : "Student restored" },
+      ]);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Could not update the student.");
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    setDeleteError("");
+    try {
+      await deleteStudent(deleting.id);
+      setStudents((current) => current.filter((s) => s.id !== deleting.id));
+      setDeleting(null);
+      setToasts((current) => [...current, { id: Date.now(), tone: "success", title: "Student deleted" }]);
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Could not delete the student.");
+    }
+  }
+
   const visible = students
+    .filter((student) => showArchived || student.status === "ACTIVE")
     .filter((student) => matches(student, query))
     .sort((a, b) => a.fullName.localeCompare(b.fullName, "vi"));
 
@@ -137,6 +174,19 @@ export function StudentsPage() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
+          <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(event) => setShowArchived(event.target.checked)}
+            />
+            Show archived students
+          </label>
+          {actionError && (
+            <Banner tone="danger" title="Could not update the student">
+              {actionError}
+            </Banner>
+          )}
           <Table<Student>
             caption="Students"
             rowKey="id"
@@ -148,6 +198,21 @@ export function StudentsPage() {
                 <Button variant="secondary" size="sm" onClick={() => setEnrolling(student)}>
                   Classes
                 </Button>
+                <Button variant="secondary" size="sm" onClick={() => toggleArchived(student)}>
+                  {student.status === "ACTIVE" ? "Archive" : "Restore"}
+                </Button>
+                {student.status === "ARCHIVED" && (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      setDeleteError("");
+                      setDeleting(student);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -169,6 +234,31 @@ export function StudentsPage() {
           onSave={handleSave}
           onClose={() => setEditing(null)}
         />
+      )}
+
+      {deleting && (
+        <Dialog
+          open
+          title={`Delete ${deleting.fullName}?`}
+          description="This can't be undone. A student with classes, invitations or a linked account can only be archived."
+          onClose={() => setDeleting(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setDeleting(null)}>
+                Cancel
+              </Button>
+              <Button variant="danger-solid" onClick={confirmDelete}>
+                Delete
+              </Button>
+            </>
+          }
+        >
+          {deleteError && (
+            <Banner tone="danger" title="Could not delete">
+              {deleteError}
+            </Banner>
+          )}
+        </Dialog>
       )}
 
       {enrolling && (

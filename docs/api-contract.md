@@ -87,6 +87,41 @@ Creation requires `name` and `defaultRate`; nullable fields default to null, sta
 
 A portal user receives only their linked Student records. Deletion is allowed only without session, payment, invitation, or portal-access references; otherwise return `409 RECORD_IN_USE`. Use archive for a student who quits. Archiving preserves all history, prevents new sessions/bookings, and hides the student from the default attendance roster; existing records remain readable. Cancel future sessions separately. Changing the default rate affects newly created sessions only.
 
+### Implemented: student profiles, enrollments and invitations
+
+These endpoints replace the planned `/students` shapes above where they differ (paths carry the `/api` prefix, and fields follow the database schema: `fullName`, `status` as `ACTIVE | ARCHIVED`). All errors use `{ error: { code, message, fields? } }`.
+
+**Tutor** (TUTOR role, scoped to the signed-in tutor's own records):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/students?status=` | List students. Each has `linked` (an account is connected). |
+| `POST /api/students` | Create. `fullName` required (1-100); `phone`, `parentPhone` up to 30; `parentName` up to 100; `parentEmail` valid, up to 254; `notes`. |
+| `GET /api/students/:id`, `PATCH /api/students/:id` | Read; edit fields or set `status` to archive or restore. |
+| `DELETE /api/students/:id` | `204`. `409 RECORD_IN_USE` if the student has any enrollment, invitation or linked account: archive instead. |
+| `GET /api/class-options` | Published classes the tutor can enroll students in. |
+| `GET /api/students/:id/enrollments` | Enrollments with `className`, `startsOn`, `endsOn` (`yyyy-mm-dd`, inclusive). |
+| `POST /api/students/:id/enrollments` | `{ classId, startsOn, endsOn? }`. |
+| `PATCH /api/enrollments/:id` | Change dates only. |
+| `GET /api/students/:id/invitation` | `{ linked, state, invitation }`; `state` is `none`, `pending`, `expired` or `correction-requested`. |
+| `POST /api/students/:id/invitations` | `{ recipientEmail }`. `201` with `{ token, recipientEmail, expiresAt, classNames }`. |
+
+Enrollment errors: `409 STUDENT_ARCHIVED`, `CLASS_NOT_OPEN` (class not published), `CLASS_FULL` (overlapping enrollments reach `capacity`; flexible private classes have no class-wide limit), `ENROLLMENT_OVERLAP` (same student and class on shared days), `NO_PRICING` (course or workshop class without a price term; the fee is frozen into `fixedFeeSnapshot`).
+
+Invitation rules: one link belongs to the student profile and covers every enrollment that has not ended. Creating a link requires an active student with at least one such enrollment and no linked account, and revokes earlier open links. The link is valid for 7 days. Only a SHA-256 hash of the token is stored, so the tutor cannot see an existing link again and must create a new one. Errors: `409 ALREADY_LINKED`, `NO_ACTIVE_ENROLLMENT`.
+
+**Student** (STUDENT role). Signing in never accepts an invitation:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/invitations/:token` | `{ state, invitation: { studentName, tutorName, classNames, expiresAt } }`. `state` is `valid`, `not-found`, `expired`, `revoked`, `accepted`, `already-linked`, `account-conflict`, `email-mismatch` or `correction-requested`. |
+| `POST /api/invitations/:token/accept` | Links the account to the profile (SELF `StudentAccess`), single use. Refusals use the state as the code, for example `409 EXPIRED`, `403 EMAIL_MISMATCH`, `409 ACCOUNT_CONFLICT`. |
+| `POST /api/invitations/:token/correction` | `{ note }` (1-500 characters). The tutor must send a new link. |
+
+The signed-in account's email must match the invited address (case-insensitive). Accepting is serialised with the same advisory lock the database uses for access links (tutor and account), so concurrent requests produce one link.
+
+Sending the link by email is not implemented; the frontend button is a placeholder.
+
 ## 4. Sessions and calendar
 
 | Method | Path | Input | Response |

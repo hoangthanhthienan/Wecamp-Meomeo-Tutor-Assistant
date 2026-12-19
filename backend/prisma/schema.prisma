@@ -57,6 +57,8 @@ enum InvitationStatus {
   ACCEPTED
   EXPIRED
   REVOKED
+  // The student flagged a problem instead of accepting; the tutor must send a new link.
+  CORRECTION_REQUESTED
   @@map("invitation_status")
 }
 
@@ -213,6 +215,7 @@ model Invitation {
   status         InvitationStatus @default(PENDING)
   expiresAt      DateTime         @map("expires_at") @db.Timestamptz(6)
   acceptedAt     DateTime?        @map("accepted_at") @db.Timestamptz(6)
+  correctionNote String?          @map("correction_note") @db.VarChar(500)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: Restrict)

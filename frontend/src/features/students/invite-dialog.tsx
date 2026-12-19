@@ -4,10 +4,11 @@ import { Banner, Button, Dialog, TextField } from "../../components/ui";
 import { formatDMY } from "../../lib/date";
 import {
   createInvitation,
-  getInvitationStatus,
+  getInviteStatus,
   invitationUrl,
   sendInvitationEmail,
-  type Invitation,
+  type CreatedInvitation,
+  type InviteStatus,
 } from "./invitation-service";
 import type { Student } from "./student-service";
 
@@ -19,31 +20,35 @@ type InviteDialogProps = {
   onClose: () => void;
 };
 
+function messageOf(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
 export function InviteDialog({ student, classNames, onBack, onClose }: InviteDialogProps) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [linked, setLinked] = useState(false);
-  const [invitation, setInvitation] = useState<Invitation | null>(null);
-  const [correction, setCorrection] = useState<Invitation | null>(null);
+  const [current, setCurrent] = useState<InviteStatus | null>(null);
+  // The link exists only in the response that created it, so it is kept here.
+  const [created, setCreated] = useState<CreatedInvitation | null>(null);
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   const [emailing, setEmailing] = useState(false);
   const [emailFailed, setEmailFailed] = useState(false);
 
   useEffect(() => {
-    getInvitationStatus(student.id)
+    getInviteStatus(student.id)
       .then((result) => {
-        setLinked(result.linked);
-        setInvitation(result.pending);
-        setCorrection(result.correction);
-        const previous = result.pending ?? result.correction;
-        if (previous) setEmail(previous.recipientEmail);
+        setCurrent(result);
+        if (result.invitation) setEmail(result.invitation.recipientEmail);
         setStatus("ready");
       })
       .catch(() => setStatus("error"));
   }, [student.id]);
+
+  const linked = current?.linked ?? false;
+  const previous = current?.invitation ?? null;
 
   async function create(event?: FormEvent) {
     event?.preventDefault();
@@ -56,30 +61,23 @@ export function InviteDialog({ student, classNames, onBack, onClose }: InviteDia
     }
 
     setSaving(true);
-    setSaveFailed(false);
+    setSaveError("");
     setCopy("idle");
     try {
-      const created = await createInvitation({
-        studentId: student.id,
-        studentName: student.fullName,
-        classNames,
-        recipientEmail,
-      });
-      setInvitation(created);
-      setCorrection(null);
-    } catch {
-      setSaveFailed(true);
+      setCreated(await createInvitation(student.id, recipientEmail));
+    } catch (error) {
+      setSaveError(messageOf(error, "Try again in a moment."));
     } finally {
       setSaving(false);
     }
   }
 
-  async function emailLink(token: string) {
+  async function emailLink(invitation: CreatedInvitation) {
     if (emailing) return;
     setEmailing(true);
     setEmailFailed(false);
     try {
-      setInvitation(await sendInvitationEmail(token));
+      setCreated(await sendInvitationEmail(invitation));
     } catch {
       setEmailFailed(true);
     } finally {
@@ -96,7 +94,8 @@ export function InviteDialog({ student, classNames, onBack, onClose }: InviteDia
     }
   }
 
-  const link = invitation ? invitationUrl(invitation) : "";
+  const link = created ? invitationUrl(created.token) : "";
+  const showForm = status === "ready" && !linked && !created;
 
   return (
     <Dialog
@@ -111,20 +110,20 @@ export function InviteDialog({ student, classNames, onBack, onClose }: InviteDia
           <Button variant="secondary" onClick={onBack}>
             Back
           </Button>
-          {status === "ready" && !linked && !invitation && (
+          {showForm && (
             <Button type="submit" form="invite-form" loading={saving}>
-              {correction ? "Send a new link" : "Create invite link"}
+              {previous ? "Create a new link" : "Create invite link"}
             </Button>
           )}
-          {status === "ready" && !linked && invitation && (
+          {status === "ready" && !linked && created && (
             <>
               <Button
                 variant="secondary"
-                icon={invitation.emailedAt ? "check" : undefined}
+                icon={created.emailedAt ? "check" : undefined}
                 loading={emailing}
-                onClick={() => emailLink(invitation.token)}
+                onClick={() => emailLink(created)}
               >
-                {invitation.emailedAt ? "Email sent. Send again" : "Send by email"}
+                {created.emailedAt ? "Email sent. Send again" : "Send by email"}
               </Button>
               <Button icon={copy === "copied" ? "check" : undefined} onClick={() => copyLink(link)}>
                 {copy === "copied" ? "Copied" : "Copy link"}
@@ -143,9 +142,9 @@ export function InviteDialog({ student, classNames, onBack, onClose }: InviteDia
           </Banner>
         )}
 
-        {saveFailed && (
+        {saveError && (
           <Banner tone="danger" title="Could not create the link">
-            Try again in a moment.
+            {saveError}
           </Banner>
         )}
 
@@ -161,18 +160,26 @@ export function InviteDialog({ student, classNames, onBack, onClose }: InviteDia
           </Banner>
         )}
 
-        {status === "ready" && !linked && !invitation && correction && (
+        {showForm && current?.state === "correction-requested" && previous && (
           <Banner tone="warning" title="The student asked for a correction">
-            “{correction.correctionNote}” Fix the details, then create a new link. The old link no
-            longer works.
+            “{previous.correctionNote}” Fix the details, then create a new link. The old link no longer
+            works.
           </Banner>
         )}
 
-        {status === "ready" && !linked && !invitation && (
+        {showForm && (current?.state === "pending" || current?.state === "expired") && previous && (
+          <Banner tone="info" title={current.state === "expired" ? "The last link expired" : "A link was already created"}>
+            Sent to {previous.recipientEmail}, {current.state === "expired" ? "expired" : "expires"} on{" "}
+            {formatDMY(new Date(previous.expiresAt))}. For security a link can't be shown again. Create a
+            new link to copy or email it; the old one will stop working.
+          </Banner>
+        )}
+
+        {showForm && (
           <form id="invite-form" noValidate onSubmit={create}>
             <TextField
               label="Recipient email *"
-              hint="The student's email address."
+              hint="The student must sign in with this email to accept."
               type="email"
               value={email}
               error={emailError}
@@ -184,15 +191,15 @@ export function InviteDialog({ student, classNames, onBack, onClose }: InviteDia
           </form>
         )}
 
-        {status === "ready" && !linked && invitation && (
+        {status === "ready" && !linked && created && (
           <>
             <TextField
               label="Invite link"
               readOnly
               value={link}
-              hint={`For ${invitation.recipientEmail}${
-                invitation.emailedAt ? ` (emailed ${formatDMY(new Date(invitation.emailedAt))})` : ""
-              }. Expires on ${formatDMY(new Date(invitation.expiresAt))}.`}
+              hint={`For ${created.recipientEmail}${
+                created.emailedAt ? ` (emailed ${formatDMY(new Date(created.emailedAt))})` : ""
+              }. Expires on ${formatDMY(new Date(created.expiresAt))}.`}
               onFocus={(event) => event.target.select()}
             />
             {copy === "failed" && (
@@ -203,7 +210,7 @@ export function InviteDialog({ student, classNames, onBack, onClose }: InviteDia
                 variant="secondary"
                 size="sm"
                 onClick={() => {
-                  setInvitation(null);
+                  setCreated(null);
                   setCopy("idle");
                 }}
               >

@@ -56,7 +56,7 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
   const [values, setValues] = useState<EnrollmentInput>({ classId: "", startsOn: "", endsOn: null });
   const [errors, setErrors] = useState<EnrollmentErrors>({});
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [inviting, setInviting] = useState(false);
   const [linked, setLinked] = useState(false);
   const [inviteState, setInviteState] = useState<InviteState>("none");
@@ -85,7 +85,7 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
   function open(next: View) {
     setView(next);
     setErrors({});
-    setSaveFailed(false);
+    setSaveError("");
     if (next.kind === "add") {
       setValues({ classId: "", startsOn: today, endsOn: null });
     } else if (next.kind === "edit") {
@@ -112,7 +112,7 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
     if (Object.keys(nextErrors).length > 0) return;
 
     setSaving(true);
-    setSaveFailed(false);
+    setSaveError("");
     try {
       if (editingId) {
         const updated = await updateEnrollment(editingId, values);
@@ -122,14 +122,16 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
         setEnrollments((current) => [...current, created]);
       }
       setView({ kind: "list" });
-    } catch {
-      setSaveFailed(true);
+    } catch (error) {
+      setSaveError(error instanceof Error && error.message ? error.message : "Check your connection and try again.");
     } finally {
       setSaving(false);
     }
   }
 
-  const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "Unknown class";
+  // An enrollment keeps its class name even when the class is no longer open for new students.
+  const className = (id: string) =>
+    enrollments.find((e) => e.classId === id)?.className ?? classes.find((c) => c.id === id)?.name ?? "Unknown class";
 
   // The invite links the student to every class they are still in, not just one.
   const inviteClassNames = enrollments
@@ -167,7 +169,7 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
       onClose={onClose}
       footer={
         view.kind === "list" ? (
-          status === "ready" && (
+          status === "ready" && student.status === "ACTIVE" && (
             <Button icon="plus" onClick={() => open({ kind: "add" })}>
               Enroll in a class
             </Button>
@@ -205,9 +207,9 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
           </Banner>
         )}
 
-        {saveFailed && (
+        {saveError && (
           <Banner tone="danger" title="Could not save">
-            Check your connection and try again.
+            {saveError}
           </Banner>
         )}
 
@@ -223,7 +225,7 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
                 ) : (
                   <>
                     {inviteBadge && <Badge tone={inviteBadge.tone}>{inviteBadge.label}</Badge>}
-                    {inviteClassNames.length > 0 && (
+                    {inviteClassNames.length > 0 && student.status === "ACTIVE" && (
                       <Button variant="secondary" size="sm" onClick={() => setInviting(true)}>
                         {inviteBadge ? "Resend invite" : "Invite to all classes"}
                       </Button>

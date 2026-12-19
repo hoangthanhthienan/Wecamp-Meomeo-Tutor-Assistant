@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
+import { forgetInvite, rememberInvite } from "../../auth/pending-invite";
+import { useAuth } from "../../auth/auth-context";
 import { Banner, Button, TextField } from "../../components/ui";
 import {
   acceptInvitation,
   openInvitation,
   requestCorrection,
-  type Invitation,
   type InvitationState,
+  type InvitationView,
 } from "../../features/students/invitation-service";
 
 const PROBLEMS: Record<
@@ -30,37 +32,57 @@ const PROBLEMS: Record<
     title: "This profile is already linked",
     body: "An account is already connected to this student profile. Contact your tutor if that wasn't you.",
   },
+  "account-conflict": {
+    title: "Your account is already linked to another profile",
+    body: "Your account is connected to a different student profile of this tutor. Ask your tutor to correct it.",
+  },
+  "email-mismatch": {
+    title: "This invitation was sent to another email",
+    body: "Sign in with the email address your tutor invited, or ask your tutor to send the link to your address.",
+  },
 };
 
 const MAX_NOTE = 500;
 
 export function AcceptInvitationPage() {
   const { token = "" } = useParams();
+  const { session, profile, loading, initialized } = useAuth();
   const [state, setState] = useState<InvitationState | "loading" | "error">("loading");
-  const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const [invitation, setInvitation] = useState<InvitationView | null>(null);
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [correcting, setCorrecting] = useState(false);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string>();
 
+  const isStudent = profile?.role === "STUDENT";
+
   useEffect(() => {
+    if (!initialized || loading) return;
+    if (!session) {
+      // Sign-in brings the student back here. It does not accept the invitation.
+      rememberInvite(`/invite/${token}`);
+      return;
+    }
+    if (!isStudent) return;
+    forgetInvite();
     openInvitation(token)
       .then((result) => {
         setInvitation(result.invitation);
         setState(result.state);
       })
       .catch(() => setState("error"));
-  }, [token]);
+  }, [token, session, isStudent, initialized, loading]);
 
-  // TODO(WM-26): require sign-in first and link the invitation to the signed-in account.
   async function accept() {
     setSaving(true);
-    setSaveFailed(false);
+    setSaveError("");
     try {
-      setState(await acceptInvitation(token));
-    } catch {
-      setSaveFailed(true);
+      const result = await acceptInvitation(token);
+      setInvitation(result.invitation ?? invitation);
+      setState(result.state);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -77,14 +99,43 @@ export function AcceptInvitationPage() {
       return;
     }
     setSaving(true);
-    setSaveFailed(false);
+    setSaveError("");
     try {
       setState(await requestCorrection(token, text));
-    } catch {
-      setSaveFailed(true);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Check your connection and try again.");
     } finally {
       setSaving(false);
     }
+  }
+
+  if (!initialized || loading) return <p>Loading invitation…</p>;
+
+  if (!session) {
+    return (
+      <div style={{ display: "grid", gap: "var(--space-4)" }}>
+        <Banner tone="info" title="Sign in to review this invitation">
+          Sign in with the student account that uses the email your tutor invited. You will come back
+          here to review the classes before you accept.
+        </Banner>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+          <Link to="/sign-in">
+            <Button>Sign in</Button>
+          </Link>
+          <Link to="/register">
+            <Button variant="secondary">Create a student account</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isStudent) {
+    return (
+      <Banner tone="warning" title="This invitation is for a student account">
+        You are signed in as a tutor. Sign out and sign in with the student account to continue.
+      </Banner>
+    );
   }
 
   if (state === "loading") return <p>Loading invitation…</p>;
@@ -99,9 +150,16 @@ export function AcceptInvitationPage() {
 
   if (state === "accepted") {
     return (
-      <Banner tone="success" title="You're in">
-        This invitation has been accepted. You are linked to {invitation?.classNames.join(", ")}.
-      </Banner>
+      <div style={{ display: "grid", gap: "var(--space-4)" }}>
+        <Banner tone="success" title="You're in">
+          This invitation has been accepted. You are linked to {invitation?.classNames.join(", ")}.
+        </Banner>
+        <div>
+          <Link to="/student/schedule">
+            <Button>Open my portal</Button>
+          </Link>
+        </div>
+      </div>
     );
   }
 
@@ -137,9 +195,9 @@ export function AcceptInvitationPage() {
         <dt>Student profile</dt>
         <dd style={{ margin: 0 }}>{invitation?.studentName}</dd>
       </dl>
-      {saveFailed && (
+      {saveError && (
         <Banner tone="danger" title={correcting ? "Could not send" : "Could not accept"}>
-          Check your connection and try again.
+          {saveError}
         </Banner>
       )}
       {correcting ? (
