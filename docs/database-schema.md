@@ -27,7 +27,17 @@ Five Class types control what configuration and workflow are allowed. They do no
 - Bill adjustments require an amount and description.
 - P1 includes private/class messages, image attachments and AI reply composition. P2 includes in-app notifications.
 
-## Team decisions still required
+## Team decisions — confirmed and remaining
+
+### Confirmed by PO
+
+1. **Prepaid for Fixed Private:** Yes — prepaid session tracking is available for both Fixed Private and Flexible Private Enrollments.
+2. **Group class make-up:** No — Group classes do not offer make-up. Make-up is restricted to Fixed Private and Flexible Private.
+3. **Booking cancellation deadline:** 2 hours before the lesson start time. Free cancellation reopens the slot; late cancellation or no-show is billable per tuition policy.
+4. **Per-session UI for billable/excused:** No separate UI needed. Uses existing attendance statuses: Absent = excused (not billed), No-show = billable.
+5. **Make-up included vs additional:** Stored on the lesson record as a `makeup_type` field (`included` or `additional`). Tutor picks at make-up creation; tuition calculation auto-excludes included make-ups.
+
+### Still required
 
 1. Invitation acceptance currently grants access to a Tutor-owned Student profile and therefore all active Classes of that Student under that Tutor. If it must grant only one Class, Invitation must target Enrollment instead.
 2. A direct registrant chooses Tutor or Student. Public Class and invitation registration choose Student. A Student without enrollment sees a browse/empty portal. One account having both roles is out of scope.
@@ -104,7 +114,7 @@ The ERD does not encode conditional rules such as only a TUTOR owning Classes, a
 | student_status | ACTIVE, ARCHIVED |
 | class_type | FIXED_GROUP, FIXED_PRIVATE, FLEXIBLE_PRIVATE, COURSE, WORKSHOP |
 | class_status | DRAFT, PUBLISHED, COMPLETED, ARCHIVED |
-| tuition_policy | FIXED_MONTHLY, PER_SCHEDULED_SESSION, PER_ATTENDED_SESSION, HOURLY, PER_BOOKED_SESSION, FIXED_COURSE_FEE, ONE_TIME_WORKSHOP_FEE |
+| tuition_policy | FIXED_MONTHLY, PER_SCHEDULED_SESSION, PER_ATTENDED_SESSION, PER_SESSION, HOURLY, PER_BOOKED_SESSION, FIXED_COURSE_FEE, ONE_TIME_WORKSHOP_FEE |
 | invitation_status | PENDING, ACCEPTED, EXPIRED, REVOKED |
 | access_type | SELF; GUARDIAN is reserved for parent portal |
 | lesson_status | SCHEDULED, COMPLETED, CANCELLED |
@@ -308,6 +318,7 @@ Effective session billability is automatic unless a Tutor supplies billability_o
 
 - PER_SCHEDULED_SESSION: completed participant is billable, regardless of attendance.
 - PER_ATTENDED_SESSION: completed Present participant is billable.
+- PER_SESSION: completed Present or No-show participant is billable; Absent (excused) is not billable. The tutor decides per absence using attendance statuses: Absent = excused, No-show = billable.
 - HOURLY and PER_BOOKED_SESSION: completed participant is billable, including an absence/no-show when the lesson was delivered.
 - CANCELLED, PENDING, and prepaid-covered participants are not billable by default.
 - Monthly, Course, and Workshop policies do not derive a BillItem from a participant.
@@ -481,14 +492,14 @@ UNIQUE(outbox_id, recipient_user_id) prevents duplicate retry output.
 | Class type | Session source | Capacity | Allowed policy |
 | --- | --- | --- | --- |
 | Fixed Group | recurring/manual | null or positive | fixed monthly, per scheduled, per attended |
-| Fixed Private | recurring/manual | exactly 1 | fixed monthly, per scheduled, hourly |
-| Flexible Private | slot booking; manual make-up allowed | no Class limit; one per slot | per booked, hourly |
+| Fixed Private | recurring/manual | exactly 1 | fixed monthly, per scheduled, per session, hourly |
+| Flexible Private | slot booking; manual make-up allowed | no Class limit; one per slot | per booked, per session, hourly |
 | Course | recurring/manual; planned count required | null or positive | fixed course fee, per scheduled |
 | Workshop | one manual session | null or positive | one-time workshop fee |
 
 DRAFT is Tutor-only. PUBLISHED is exposed through a safe public projection and accepts self-enrollment only when enabled. COMPLETED and ARCHIVED reject enrollment. A Workshop completes after its session resolves; a Course completes after its planned set resolves.
 
-Prepaid session balance is available only to FLEXIBLE_PRIVATE Enrollments. It may cover a completed Present lesson for either PER_BOOKED_SESSION or HOURLY pricing. It is not enabled for monthly, scheduled/attended, Course, or Workshop policies. A successful prepaid consumption suppresses the corresponding session BillItem; zero balance follows the team-approved fallback rule.
+Prepaid session balance is available to FIXED_PRIVATE and FLEXIBLE_PRIVATE Enrollments. It may cover a completed Present lesson for PER_SCHEDULED_SESSION, PER_SESSION, PER_BOOKED_SESSION, or HOURLY pricing. It is not enabled for monthly, Course, or Workshop policies. A successful prepaid consumption suppresses the corresponding session BillItem; zero balance follows the team-approved fallback rule.
 
 ## Tuition calculation and duplicate prevention
 
@@ -504,6 +515,7 @@ Prepaid session balance is available only to FLEXIBLE_PRIVATE Enrollments. It ma
 
 - Per scheduled: completed, policy-billable participants, including absence by default.
 - Per attended: completed Present participants by default.
+- Per session: completed Present and No-show participants; Absent (excused) is excluded.
 - Per booked and hourly: completed participants by default, including delivered absence/no-show.
 - Monthly/Course/Workshop are independent of attendance.
 

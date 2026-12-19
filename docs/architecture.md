@@ -44,7 +44,7 @@ The health check already uses routes, a controller, and a service. `backend/src/
 | Finance | Manual payments and monthly fee breakdowns | Dashboard, fee reports, portal |
 | Reporting | Read-only attendance, progress, and fee summaries | Dashboard, search, reports |
 
-A session belongs directly to a student. Class grouping is an optional extension, not a prerequisite for scheduling or billing.
+Every session belongs to a class. The class type determines allowed scheduling, tuition policies, and capacity rules. Five class types are supported: Fixed Group, Fixed Private, Flexible Private, Fixed Course, and Workshop.
 
 ## Authentication and authorization
 
