@@ -172,9 +172,11 @@ export function WeekGrid({
                           compact
                           conflict={item.conflict}
                           status={session.status}
+                          note={session.note}
+                          hasAbsences={session.hasAbsences}
                           student={session.student}
                           time={item.lanes > 1 || !endLabel ? session.start : `${session.start} – ${endLabel}`}
-                          subject={duration >= 90 && item.lanes === 1 ? session.subject : undefined}
+                          subject={duration >= 90 && item.lanes === 1 && !session.note ? session.subject : undefined}
                           selected={selectedId === session.id}
                           onClick={() => onSelect?.(session)}
                         />

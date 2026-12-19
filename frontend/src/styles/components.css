@@ -320,7 +320,7 @@
 .pw-dp { position: relative; }
 .pw-dp__btn { display: flex; align-items: center; gap: var(--space-3); text-align: left; cursor: pointer; }
 .pw-dp__btn.is-empty { color: var(--ink-muted); }
-.pw-dp__pop { position: absolute; z-index: 60; top: calc(100% + 4px); left: 0; padding: var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+.pw-dp__pop { position: fixed; z-index: 1100; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
 .pw-mini { width: 280px; }
 .pw-mini__bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
 .pw-mini__title { font: 700 15px/22px var(--font-sans); text-transform: capitalize; }
@@ -352,7 +352,7 @@
 .pw-banner--warning .pw-banner__icon { color: var(--warning); }
 .pw-banner--danger { background: var(--danger-soft); border-color: var(--danger); }
 .pw-banner--danger .pw-banner__icon { color: var(--danger); }
-.pw-toast { display: flex; align-items: flex-start; gap: var(--space-3); width: 360px; max-width: 100%; padding: var(--space-3) var(--space-4); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+.pw-toast { display: flex; align-items: center; gap: var(--space-3); width: 360px; max-width: 100%; padding: var(--space-3) var(--space-4); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
 .pw-toast__main { flex: 1; min-width: 0; }
 .pw-toast__title { margin: 0; font: 600 15px/22px var(--font-sans); }
 .pw-toast__body { margin: 0; font: 400 13px/20px var(--font-sans); color: var(--ink-muted); }
@@ -435,6 +435,14 @@
 .pw-password-toggle:disabled { cursor: not-allowed; opacity: .5; }
 .pw-input--password::-ms-reveal, .pw-input--password::-ms-clear { display: none; }
 
+.pw-session--has-absences { background: var(--surface-sunken); }
+.pw-mchip--has-absences { background: var(--line); color: var(--ink); }
+
+/* Shared compact form layout. */
+.pw-field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+@media (max-width: 480px) { .pw-field-row { grid-template-columns: minmax(0, 1fr); } }
+
+.pw-field-row--compact-end > :last-child { width: 100%; max-width: 200px; }
 /* ---------- Classes page ---------- */
 .classes-toolbar {
   display: flex; gap: var(--space-3); align-items: flex-end; margin-bottom: var(--space-5); flex-wrap: wrap;
@@ -450,10 +458,10 @@
   gap: var(--space-4);
 }
 
-.class-card { display: flex; flex-direction: column; overflow: hidden; transition: border-color .15s ease-out, box-shadow .15s ease-out; }
+.class-card { display: flex; flex-direction: column; overflow: visible; transition: border-color .15s ease-out, box-shadow .15s ease-out; }
 .class-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
 
-.class-card__cover { position: relative; height: 120px; overflow: hidden; background: var(--surface-sunken); }
+.class-card__cover { position: relative; height: 120px; overflow: hidden; border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0; background: var(--surface-sunken); }
 .class-card__cover-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .class-card__status { position: absolute; top: var(--space-2); left: var(--space-2); }
 .class-card__status .pw-badge { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16); border: 1px solid rgba(42, 27, 24, 0.08); }
@@ -568,8 +576,12 @@
 }
 
 @media (max-width: 640px) {
-  .classes-toolbar { flex-direction: column; }
-  .classes-toolbar__search, .classes-toolbar__filter { flex: 1 1 100%; }
+  .classes-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .classes-toolbar__search { grid-column: 1 / -1; }
+  .classes-toolbar__search, .classes-toolbar__filter {
+    width: 100%;
+    min-width: 0;
+  }
   .classes-grid { grid-template-columns: 1fr; }
   .student-schedule-bar { flex-direction: column; align-items: stretch; }
   .student-schedule-bar__controls { justify-content: space-between; }

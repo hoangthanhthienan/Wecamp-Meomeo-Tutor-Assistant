@@ -16,5 +16,7 @@ export type CalendarSession = {
   end?: string;
   student: string;
   subject?: string;
+  note?: string;
+  hasAbsences?: boolean;
   status?: SessionStatus;
 };

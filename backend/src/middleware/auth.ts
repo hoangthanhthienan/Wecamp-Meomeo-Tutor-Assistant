@@ -7,13 +7,13 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express { interface Locals { profile?: Profile; email?: string } }
 }
-export function authenticate(getUser: (token: string) => Promise<{ data: { user: User | null }; error: unknown }>, store: ProfileStore, initialize = false): RequestHandler {
+export function authenticate(verifyUser: (token: string) => Promise<{ data: { user: User | null }; error: unknown }>, store: ProfileStore, initialize = false): RequestHandler {
   return async (req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     const match = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? "");
     if (!match) { res.status(401).json({ error: "A Bearer access token is required." }); return; }
     try {
-      const { data, error } = await getUser(match[1]);
+      const { data, error } = await verifyUser(match[1]);
       if (error) {
         const failure = error as { status?: number; name?: string };
         const temporary = failure.name === "AuthRetryableFetchError" || failure.status === 0 || failure.status === 408 || failure.status === 429 || (typeof failure.status === "number" && failure.status >= 500);
