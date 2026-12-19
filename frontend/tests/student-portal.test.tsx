@@ -4,7 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import { useAuth } from "../src/auth/auth-context";
-import { resetStudentPortalMockStore } from "../src/features/student-portal/student-portal-service";
+import {
+  createInitialClasses,
+  resetStudentPortalMockStore,
+  type StudentClassItem,
+} from "../src/features/student-portal/student-portal-service";
 import { StudentBalancePage } from "../src/pages/student/balance";
 import { StudentClassesPage } from "../src/pages/student/classes";
 import { StudentSchedulePage } from "../src/pages/student/schedule";
@@ -13,8 +17,33 @@ vi.mock("../src/auth/auth-context", () => ({
   useAuth: vi.fn(),
 }));
 
+// In-memory stand-in for the backend: same rules the server enforces on enrollment.
+let classes: StudentClassItem[] = [];
+vi.mock("../src/features/student-portal/student-class-api", () => ({
+  fetchStudentClasses: async () => classes.map((c) => ({ ...c })),
+  fetchClassByCode: async (code: string) =>
+    classes.find((c) => c.publicCode?.toUpperCase() === code.trim().toUpperCase()) ?? null,
+  postEnrollment: async (classId: string) => {
+    const target = classes.find((c) => c.id === classId);
+    if (!target) throw new Error("Class not found.");
+    if (target.enrollment) throw new Error("You are already enrolled in this class.");
+    if (!target.selfEnrollmentEnabled) throw new Error("Self-enrollment is not open for this class.");
+    if (target.capacity != null && target.enrollmentCount >= target.capacity) {
+      throw new Error("This class is full and cannot accept new enrollments.");
+    }
+    const updated = {
+      ...target,
+      enrollmentCount: target.enrollmentCount + 1,
+      enrollment: { id: "enr-new", startsOn: "2026-12-19", endsOn: null },
+    };
+    classes = classes.map((c) => (c.id === classId ? updated : c));
+    return { ...updated };
+  },
+}));
+
 beforeEach(() => {
   resetStudentPortalMockStore();
+  classes = createInitialClasses();
   vi.mocked(useAuth).mockReturnValue({
     profile: { id: "stu-1", fullName: "Minh Anh", role: "STUDENT" },
     session: null,

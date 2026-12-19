@@ -4,6 +4,7 @@
 
 import type { CalendarSession, FeeRow } from "../../components/ui";
 import { addDays, mondayOf, toISO } from "../../lib/date";
+import { fetchClassByCode, fetchStudentClasses, postEnrollment } from "./student-class-api";
 import type { ClassType, TuitionPolicy } from "../../services/class-service";
 
 export type StudentEnrollmentStatus = "ACTIVE" | "UPCOMING" | "ENDED";
@@ -88,7 +89,8 @@ export function enrollmentStatusOf(
   return "ACTIVE";
 }
 
-function createInitialClasses(): StudentClassItem[] {
+/** Sample classes, used by tests as a stand-in for the backend. */
+export function createInitialClasses(): StudentClassItem[] {
   return [
     {
       id: "cls-fullstack",
@@ -259,47 +261,27 @@ function createInitialSlots(): BookableSlotDay[] {
   ];
 }
 
-let classesStore: StudentClassItem[] = createInitialClasses();
 let sessionsStore: StudentLessonItem[] = createInitialSessions();
 let slotsStore: BookableSlotDay[] = createInitialSlots();
 
 export function resetStudentPortalMockStore(): void {
-  classesStore = createInitialClasses();
   sessionsStore = createInitialSessions();
   slotsStore = createInitialSlots();
 }
 
+/** Classes come from the backend; sessions, slots and balance are still mock data. */
 export async function listStudentClasses(): Promise<StudentClassItem[]> {
-  return classesStore.map((c) => ({ ...c, enrollment: c.enrollment ? { ...c.enrollment } : null }));
+  return fetchStudentClasses();
 }
 
 export async function findClassByPublicCode(code: string): Promise<StudentClassItem | null> {
-  const normalized = code.trim().toUpperCase();
-  if (!normalized) return null;
-  const found = classesStore.find((c) => c.publicCode?.toUpperCase() === normalized) ?? null;
-  return found ? { ...found, enrollment: found.enrollment ? { ...found.enrollment } : null } : null;
+  if (!code.trim()) return null;
+  return fetchClassByCode(code.trim());
 }
 
+/** Enrolls immediately. Rejects with the server's reason, e.g. the class is full. */
 export async function enrollInClass(classId: string): Promise<StudentClassItem> {
-  const target = classesStore.find((c) => c.id === classId);
-  if (!target) throw new Error("Class not found.");
-  if (target.enrollment) throw new Error("You are already enrolled in this class.");
-  if (!target.selfEnrollmentEnabled) throw new Error("Self-enrollment is not open for this class.");
-  if (target.capacity != null && target.enrollmentCount >= target.capacity) {
-    throw new Error("This class is full and cannot accept new enrollments.");
-  }
-
-  const updated: StudentClassItem = {
-    ...target,
-    enrollmentCount: target.enrollmentCount + 1,
-    enrollment: {
-      id: `enr-${Date.now()}`,
-      startsOn: toISO(new Date()),
-      endsOn: null,
-    },
-  };
-  classesStore = classesStore.map((c) => (c.id === classId ? updated : c));
-  return { ...updated, enrollment: updated.enrollment ? { ...updated.enrollment } : null };
+  return postEnrollment(classId);
 }
 
 export async function listStudentSessions(): Promise<StudentLessonItem[]> {

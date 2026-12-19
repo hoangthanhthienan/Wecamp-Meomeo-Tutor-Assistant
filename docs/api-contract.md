@@ -87,6 +87,18 @@ Creation requires `name` and `defaultRate`; nullable fields default to null, sta
 
 A portal user receives only their linked Student records. Deletion is allowed only without session, payment, invitation, or portal-access references; otherwise return `409 RECORD_IN_USE`. Use archive for a student who quits. Archiving preserves all history, prevents new sessions/bookings, and hides the student from the default attendance roster; existing records remain readable. Cancel future sessions separately. Changing the default rate affects newly created sessions only.
 
+### Student class browsing and self-enrollment
+
+Implemented. Student role only.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/student/classes` | Classes the student is enrolled in, plus published, self-enrollable classes of tutors they already study with. `publicCode` is returned only for enrolled classes. |
+| `GET /api/student/classes/by-code?code=` | Looks up a published, self-enrollable class by public code (case-insensitive). `404 NOT_FOUND` if none matches. |
+| `POST /api/student/classes/:id/enroll` | Immediate enrollment starting today. Returns `201` with the class. |
+
+Enrollment errors: `404 NOT_FOUND` (missing or not published), `403 SELF_ENROLLMENT_CLOSED`, `409 ALREADY_ENROLLED`, `409 CLASS_FULL`. The write is serialised per tutor and account, then per class. It reuses the Student profile the account is linked to under that tutor, or creates one with SELF access; it never matches by name.
+
 ## 4. Sessions and calendar
 
 | Method | Path | Input | Response |
