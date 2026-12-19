@@ -3,6 +3,8 @@ import { cx } from "../../lib/cx";
 type Shape = [string, Record<string, string | number>];
 
 const ICONS = {
+  eye: [["path", { d: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" }], ["circle", { cx: 12, cy: 12, r: 3 }]],
+  "eye-off": [["path", { d: "m3 3 18 18M10.5 5.1 12 5c6.5 0 10 7 10 7a19 19 0 0 1-3 4M6.3 6.3C3.5 8.5 2 12 2 12s3.5 7 10 7c2.2 0 4.1-.8 5.7-1.8M10 10a3 3 0 0 0 4 4" }]],
   home: [["rect", { x: 3.5, y: 3.5, width: 7, height: 7, rx: 2 }], ["rect", { x: 13.5, y: 3.5, width: 7, height: 7, rx: 2 }], ["rect", { x: 3.5, y: 13.5, width: 7, height: 7, rx: 2 }], ["rect", { x: 13.5, y: 13.5, width: 7, height: 7, rx: 2 }]],
   calendar: [["rect", { x: 3.5, y: 5, width: 17, height: 15.5, rx: 3 }], ["path", { d: "M3.5 10h17M8 3v4M16 3v4" }]],
   users: [["circle", { cx: 9, cy: 8.5, r: 3 }], ["path", { d: "M3.5 19c.6-3 3-4.5 5.5-4.5s4.9 1.5 5.5 4.5" }], ["circle", { cx: 17, cy: 9.5, r: 2.3 }], ["path", { d: "M16.5 14.6c2.2.2 3.6 1.6 4 4" }]],

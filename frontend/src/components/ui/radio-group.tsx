@@ -1,17 +1,20 @@
 import { useId } from "react";
 
 import { cx } from "../../lib/cx";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 
 type RadioGroupProps = {
   legend?: string;
-  options: { value: string; label: string; hint?: string; disabled?: boolean }[];
+  options: { value: string; label: string; hint?: string; disabled?: boolean; icon?: IconName }[];
+  required?: boolean;
+  disabled?: boolean;
   value?: string;
   onChange?: (value: string) => void;
   inline?: boolean;
   error?: string;
   name?: string;
   className?: string;
+  indicator?: "radio" | "check";
 };
 
 export function RadioGroup({
@@ -23,6 +26,9 @@ export function RadioGroup({
   error,
   name,
   className,
+  required,
+  disabled,
+  indicator = "radio",
 }: RadioGroupProps) {
   const autoName = useId();
   const groupName = name ?? autoName;
@@ -34,7 +40,7 @@ export function RadioGroup({
         {options.map((option) => (
           <label
             key={option.value}
-            className={cx("pw-check pw-check--radio", option.disabled && "is-disabled")}
+            className={cx("pw-check pw-check--radio", (disabled || option.disabled) && "is-disabled")}
           >
             <input
               type="radio"
@@ -42,11 +48,15 @@ export function RadioGroup({
               name={groupName}
               value={option.value}
               checked={value === option.value}
-              disabled={option.disabled}
+              disabled={disabled || option.disabled}
+              required={required}
               onChange={() => onChange?.(option.value)}
             />
-            <span className="pw-check__box" aria-hidden="true" />
+            <span className="pw-check__box" aria-hidden="true">
+              {indicator === "check" && <Icon name="check" size={14} />}
+            </span>
             <span className="pw-check__text">
+              {option.icon && <Icon name={option.icon} size={28} className="pw-radio-option-icon" />}
               <span className="pw-check__label">{option.label}</span>
               {option.hint && <span className="pw-check__hint">{option.hint}</span>}
             </span>

@@ -1,0 +1,85 @@
+.logo-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  min-height: 280px;
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+}
+
+.logo-loader--screen {
+  min-height: 100vh;
+  min-height: 100svh;
+  background: radial-gradient(ellipse at 50% 42%, var(--accent-soft), transparent 60%), var(--paper);
+}
+
+.logo-loader__art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 152px;
+  height: 152px;
+}
+
+.logo-loader__halo {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--accent-strong);
+  border-radius: 50%;
+  opacity: .15;
+  animation: logo-loader-halo 2.4s ease-in-out infinite;
+}
+
+.logo-loader__logo {
+  position: relative;
+  z-index: 1;
+  display: block;
+  animation: logo-loader-hop 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.logo-loader__shadow {
+  position: absolute;
+  bottom: 4px;
+  width: 64px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: .1;
+  animation: logo-loader-shadow 2.4s ease-in-out infinite;
+}
+
+.logo-loader__copy { display: grid; gap: var(--space-2); max-width: 340px; }
+.logo-loader__brand { font: 800 28px/36px var(--font-display); color: var(--ink); }
+.logo-loader__message { font: var(--text-subheading); }
+.logo-loader__detail { color: var(--ink-muted); font: var(--text-body-sm); }
+.logo-loader__dots { display: flex; gap: var(--space-2); }
+.logo-loader__dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-strong); animation: logo-loader-dot 1.2s ease-in-out infinite; }
+.logo-loader__dots span:nth-child(2) { animation-delay: .15s; }
+.logo-loader__dots span:nth-child(3) { animation-delay: .3s; }
+
+@keyframes logo-loader-hop {
+  0%, 100% { transform: translateY(3px) rotate(-4deg); }
+  50% { transform: translateY(-9px) rotate(4deg); }
+}
+@keyframes logo-loader-shadow {
+  0%, 100% { transform: scaleX(1); opacity: .12; }
+  50% { transform: scaleX(.75); opacity: .06; }
+}
+@keyframes logo-loader-halo {
+  0%, 100% { transform: scale(.92); opacity: .1; }
+  50% { transform: scale(1.05); opacity: .2; }
+}
+@keyframes logo-loader-dot {
+  0%, 70%, 100% { transform: translateY(0); opacity: .35; }
+  35% { transform: translateY(-4px); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-loader__logo, .logo-loader__halo, .logo-loader__shadow, .logo-loader__dots span {
+    animation: none;
+    will-change: auto;
+  }
+}

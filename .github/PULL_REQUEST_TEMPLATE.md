@@ -4,7 +4,7 @@
 
 ## Checks
 
-- [ ] Dependencies install successfully
-- [ ] Lint passes
-- [ ] CI passes
-- [ ] At least one reviewer approved
+- [ ] I reviewed my changes.
+- [ ] I ran the relevant unit and integration tests, or testing is not needed for this change.
+- [ ] I confirmed the app builds, if applicable.
+- [ ] I updated documentation, if needed.

@@ -1,3 +1,9 @@
+import { EmailRequestPage } from "../pages/auth/email-request";
+import { EmailVerifiedPage } from "../pages/auth/email-verified";
+import { ResetPasswordPage } from "../pages/auth/reset-password";
+import { OAuthCallbackPage } from "../pages/auth/oauth-callback";
+import { OnboardingPage } from "../pages/auth/onboarding";
+import { ProtectedRoute } from "../auth/protected-route";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { AuthLayout } from "../layouts/auth-layout";
@@ -21,14 +27,22 @@ import { StudentSchedulePage } from "../pages/student/schedule";
 export function AppRoutes() {
   return (
     <Routes>
-      {/* The landing page is a separate task. Until it exists, "/" opens the tutor app. */}
-      <Route index element={<Navigate to="/tutor/dashboard" replace />} />
+
+      <Route index element={<ProtectedRoute />} />
 
       <Route element={<AuthLayout />}>
+        <Route path="forgot-password" element={<EmailRequestPage />} />
+        <Route path="resend-verification" element={<EmailRequestPage verification />} />
+        <Route path="email-verified" element={<EmailVerifiedPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
+        <Route path="auth/callback" element={<OAuthCallbackPage />} />
+        <Route path="onboarding" element={<OnboardingPage />} />
         <Route path="sign-in" element={<SignInPage />} />
         <Route path="invite/:token" element={<AcceptInvitationPage />} />
+        <Route path="register" element={<SignInPage register />} />
       </Route>
 
+      <Route element={<ProtectedRoute role="TUTOR" />}>
       <Route path="tutor" element={<TutorLayout />}>
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
@@ -43,12 +57,16 @@ export function AppRoutes() {
         <Route path="status" element={<StatusPage />} />
       </Route>
 
+      </Route>
+      <Route element={<ProtectedRoute role="STUDENT" />}>
       <Route path="student" element={<StudentLayout />}>
         <Route index element={<Navigate to="schedule" replace />} />
         <Route path="schedule" element={<StudentSchedulePage />} />
+        <Route path="settings" element={<SettingsPage />} />
         <Route path="balance" element={<StudentBalancePage />} />
       </Route>
 
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

@@ -1,6 +1,6 @@
 # API Contract
 
-This document specifies the intended tutor workflows; only `GET /health` is currently implemented. It follows *Tutor workflows and pain points*, including individual sessions, invited portal users, and monthly fee breakdowns. The endpoints below are implementation targets, not a description of working APIs.
+This document specifies the intended tutor workflows; `GET /health` and `GET /api/me` are implemented. It follows *Tutor workflows and pain points*, including individual sessions, invited portal users, and monthly fee breakdowns. The endpoints below are implementation targets, not a description of working APIs.
 
 ## 1. Transport and data conventions
 
@@ -44,64 +44,13 @@ Stable codes: `VALIDATION_ERROR`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `
 
 ## 2. Authentication and permissions
 
-Protected requests carry `Authorization: Bearer <accessToken>`. Express exposes the authentication contract below; the underlying identity provider and token implementation still need to be connected. These endpoints are planned, not present in the current server.
+Implemented: `GET /api/me` accepts `Authorization: Bearer <Supabase access token>` and returns `{ profile: { id, fullName, role } }`. Roles are `TUTOR` or `STUDENT`, sourced from `app_users`. Authenticated `POST /api/me/profile` initializes an application profile after onboarding. Google users without an existing profile receive 422 on reads and go directly to role selection through the unified Continue with Google flow; no profile is created until onboarding completes. Missing/invalid tokens return 401, unconfirmed email returns 403, incomplete initial metadata returns 422, and provider/database failures return 503. Authentication errors currently return `{ error: string }`.
 
-| Method | Path | Input | Response |
-| --- | --- | --- | --- |
-| POST | /auth/register | RegisterInput; valid invitation required | 201 AuthSession |
-| POST | /auth/login | LoginInput | 200 AuthSession |
-| POST | /auth/refresh | `{ refreshToken: string }` | 200 AuthSession |
-| POST | /auth/logout | `{ refreshToken: string }` | 204, no body |
-| GET | /me | None | 200 User |
-| POST | /invitations | InvitationInput; tutor only | 201 Invitation |
-| POST | /invitations/accept | Authenticated user + `{ token: string }` | 200 User |
+Registration, email/password and Google sign-in, refresh and logout use the Supabase SDK directly. New Google users complete `/onboarding`; until then `/api/me` and protected business requests return 422. Onboarding saves metadata through Supabase, calls `POST /api/me/profile`, then retries `/api/me`. There are no Express `/auth/*` proxy endpoints. Both account types can register with full name, email and password; email confirmation is required before application access. Verified email registrations initialize their profile idempotently on the first verified request. See [Supabase Auth setup](supabase-auth.md).
 
-```ts
-type LoginInput = {
-  email: string;
-  password: string;
-};
-type RegisterInput = LoginInput & {
-  invitationToken: string;
-};
-type AuthSession = {
-  accessToken: string;
-  refreshToken: string;
-  tokenType: "Bearer";
-  expiresIn: number;             // Access-token lifetime in seconds
-  user: User;
-};
-type User = {
-  id: string;
-  role: "tutor" | "student" | "parent";
-  studentIds: string[];
-};
-type InvitationInput = {
-  email: string;
-  role: "student" | "parent";
-  studentId: string;
-};
-type Invitation = {
-  id: string;
-  email: string;
-  role: "student" | "parent";
-  studentId: string;
-  expiresAt: string;
-  inviteUrl: string;
-};
-```
+Future business endpoints must enforce authentication, database roles and resource ownership. Student accounts do not gain roster access until linked through a future invitation workflow. Parent access and invitations are outside this implementation.
 
-Email is required, trimmed, and validated, with a maximum of 254 characters. Passwords are not trimmed; registration accepts 8-128 characters. Role and studentIds are assigned by the backend, never accepted from registration or login input. The tutor account is provisioned separately; public registration cannot create tutors.
-
-Login returns `401 UNAUTHENTICATED` for incorrect credentials without revealing whether the email exists. Registration requires an unused invitation matching the submitted email; it creates the account, consumes the invitation, and links student access as one logical operation. An existing account uses authenticated invitation acceptance instead of registering again. Invalid/expired/used invitations or duplicate registration return `409 INVALID_STATE`.
-
-Refresh validates the refresh token and returns a new token pair; the previous refresh token becomes invalid. Logout revokes the supplied refresh session, and repeating logout returns 204. The frontend clears its session on logout. Previously issued access tokens may remain valid until expiry. Expired or invalid access/refresh tokens return `401 UNAUTHENTICATED`.
-
-Login, invited registration, refresh, and logout do not require an access-token header; refresh/logout validate the submitted refresh token. `/health` is public. All other endpoints require authentication. Never include passwords or tokens in logs or API errors; use HTTPS in the cloud deployment.
-
-The tutor provisions portal access using a shareable invitation link. Email delivery is optional. Invitation tokens are expiring and single-use; acceptance checks the authenticated email and atomically links the user to the permitted student. Invalid, expired, or used tokens return `409 INVALID_STATE`.
-
-The tutor can manage operational data and view reports. Students/parents can read only linked students' calendars, attendance, fees, and reports, and submit booking requests. All writes below are tutor-only unless explicitly stated. Resource reads filter by the authenticated user's student links; a submitted `studentId` never grants access.
+Verification resend, recovery emails, recovery-token verification and password updates also use Supabase directly. Password changes reauthenticate with the current password, and successful password updates sign out the local session. No SMTP or password-management proxy endpoints are added. 
 
 ## 3. Student profiles and parent contacts
 

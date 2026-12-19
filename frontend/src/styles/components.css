@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Sour+Gummy:ital,wght@0,900;1,900&family=Urbanist:wght@400;500;600;700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Sour+Gummy:ital,wght@0,700;0,900;1,900&family=Urbanist:wght@400;500;600;700;800&display=swap");
 
 /* Base: apply to the app root (or the preview body). */
 .pw-root, body.pw-root {
@@ -423,3 +423,11 @@
 .pw-slot.is-disabled .pw-slot__time { text-decoration: line-through; }
 .pw-slot__tag { font: 500 12px/1 var(--font-sans); }
 .pw-slot:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Consistent password visibility control, including empty and autofilled fields. */
+.pw-input--password { padding-right: 52px; }
+.pw-password-toggle { position: absolute; right: 2px; display: grid; place-items: center; width: 44px; height: 40px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-muted); cursor: pointer; }
+.pw-password-toggle:hover { color: var(--ink); background: var(--surface-sunken); }
+.pw-password-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.pw-password-toggle:disabled { cursor: not-allowed; opacity: .5; }
+.pw-input--password::-ms-reveal, .pw-input--password::-ms-clear { display: none; }

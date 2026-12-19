@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { useAuth } from "../../auth/auth-context";
 import { useLocation } from "react-router-dom";
 
 import { useTheme } from "../../hooks/use-theme";
@@ -18,6 +20,9 @@ function toBreadcrumb(pathname: string): string {
 }
 
 export function Header({ onMenuClick, userName = "Tutor" }: HeaderProps) {
+  const { profile, signOut } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const { pathname } = useLocation();
   const { theme, toggleTheme } = useTheme();
 
@@ -42,7 +47,12 @@ export function Header({ onMenuClick, userName = "Tutor" }: HeaderProps) {
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           onClick={toggleTheme}
         />
-        <Avatar name={userName} size="sm" />
+        <Avatar name={profile?.fullName ?? userName} size="sm" />
+        {error && <span role="alert">{error}</span>}
+        <Button variant="ghost" loading={busy} onClick={() => {
+          setBusy(true); setError("");
+          void signOut().catch((e: Error) => setError(e.message)).finally(() => setBusy(false));
+        }}>Sign out</Button>
       </div>
     </header>
   );
