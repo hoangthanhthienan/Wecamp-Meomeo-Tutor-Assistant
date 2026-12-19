@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  Avatar, Badge, Banner, Button, Card, Checkbox, DatePicker, Dialog, Icon, RadioGroup, Select,
+  Avatar, Badge, Banner, Button, Card, Checkbox, DatePicker, Dialog, FieldRow, Icon, RadioGroup, Select,
   StatusBadge, Table, TextField, TimePicker,
 } from "../../components/ui";
 import { addDays, formatDMY, parseISO, toISO } from "../../lib/date";
@@ -103,8 +103,10 @@ export function ScheduleEditor({ mode, date, time, original, lessons, onClose, o
         </Card>
       </>}
       <DatePicker label={mode === "create" ? "Start date" : "New date"} value={draft.date} min={mode === "makeup" && original ? toISO(addDays(parseISO(original.date), 1)) : undefined} onChange={(value) => update("date", value)} />
+      <FieldRow>
       <TimePicker label="Start time" value={draft.start} onChange={(value) => update("start", value)} />
       <TimePicker label="End time" value={draft.end} onChange={(value) => update("end", value)} />
+      </FieldRow>
       {mode === "create" && <>
         <Checkbox label="Repeat weekly" checked={draft.repeat} onChange={(event) => update("repeat", event.target.checked)} />
         {draft.repeat && <>
@@ -116,11 +118,13 @@ export function ScheduleEditor({ mode, date, time, original, lessons, onClose, o
                 ? [...draft.weekdays, index] : draft.weekdays.filter((value) => value !== index))} />)}</div>
             </div>
           </fieldset>
-          <RadioGroup legend="Series ends" inline value={draft.ending} onChange={(value) => update("ending", value)}
+          <FieldRow className="pw-field-row--compact-end">
+          <RadioGroup legend="Series ends" value={draft.ending} onChange={(value) => update("ending", value)}
             options={[{ value: "count", label: "After a number of lessons" }, { value: "date", label: "On a date" }]} />
           {draft.ending === "count" ? <TextField label="Number of lessons" type="number" min={1} max={104} value={draft.count}
             onChange={(event) => update("count", Number(event.target.value))} />
             : <DatePicker label="End date" min={draft.date} value={draft.until} onChange={(value) => update("until", value)} />}
+          </FieldRow>
         </>}
       </>}
       {mode === "makeup" && <>

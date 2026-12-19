@@ -1,4 +1,4 @@
-import { formatDMY, parseISO } from "../src/lib/date";
+import { addDays, formatDMY, mondayOf, parseISO } from "../src/lib/date";
 import { DatePicker } from "../src/components/ui/date-picker";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -9,6 +9,20 @@ import { availableMakeupStudents, lessonStudents, affectedLessons, buildPreview,
 
 afterEach(cleanup);
 const lessons = sampleLessons(new Date(2026, 11, 14));
+
+async function pickAgendaDate(user: ReturnType<typeof userEvent.setup>, label: string, iso: string) {
+  const trigger = screen.getByRole("button", { name: label, exact: true });
+  const [day, month, year] = trigger.textContent!.split("/").map(Number);
+  const initial = new Date(year, month - 1, day);
+  const target = parseISO(iso);
+  await user.click(trigger);
+  const picker = screen.getByRole("dialog", { name: "Choose date" });
+  const difference = (target.getFullYear() - initial.getFullYear()) * 12 + target.getMonth() - initial.getMonth();
+  for (let step = 0; step < Math.abs(difference); step += 1) {
+    await user.click(within(picker).getByRole("button", { name: difference > 0 ? "Next month" : "Previous month" }));
+  }
+  await user.click(within(picker).getByRole("button", { name: formatDMY(target), exact: true }));
+}
 
 it("generates an exact recurrence count across months and an inclusive date range", () => {
   const draft = { ...initialDraft("2026-12-14"), repeat: true, weekdays: [0, 2], count: 12 };
@@ -126,50 +140,52 @@ it("searches student names and combines agenda filters without filtering the cal
   await user.selectOptions(screen.getByRole("combobox", { name: "Filter by class" }), "english");
   expect(within(agenda).getByText("No matching lessons")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Clear filters" }));
-  expect(within(agenda).getAllByText("English 7")).toHaveLength(2);
+  expect(within(agenda).getAllByText("English 7")).toHaveLength(1);
   await user.selectOptions(screen.getByRole("combobox", { name: "Filter by status" }), "cancelled");
   expect(within(agenda).getByText("No matching lessons")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Clear filters" }));
-  expect(within(agenda).getAllByText("English 7")).toHaveLength(2);
+  expect(within(agenda).getAllByText("English 7")).toHaveLength(1);
 });
 
-it("switches calendar periods without changing the independent agenda", async () => {
+it("defaults agenda dates to the active calendar period and resets pagination when it changes", async () => {
   const user = userEvent.setup();
   render(<CalendarPage />);
-  const originalAgenda = screen.getByRole("table", { name: "Lesson agenda" }).textContent;
-  const mode = screen.getByRole("combobox", { name: "Calendar mode" });
-  await user.selectOptions(mode, "month");
-  expect(screen.getByRole("button", { name: "This Month" })).toBeTruthy();
-  expect(screen.getByRole("table", { name: "Lesson agenda" })).toBeTruthy();
-  await user.selectOptions(mode, "year");
-  expect(screen.getByRole("button", { name: "This Year" })).toBeTruthy();
+  const week = mondayOf(new Date());
+  expect(screen.getByRole("button", { name: "Start date", exact: true }).textContent).toBe(formatDMY(week));
+  expect(screen.getByRole("button", { name: "End date", exact: true }).textContent).toBe(formatDMY(addDays(week, 6)));
+  const mode = screen.getByRole("radiogroup", { name: "Calendar mode" });
+  await user.click(within(mode).getByRole("radio", { name: "Month" }));
+  const now = new Date();
+  expect(screen.getByRole("button", { name: "Start date", exact: true }).textContent).toBe(formatDMY(new Date(now.getFullYear(), now.getMonth(), 1)));
+  await user.click(within(mode).getByRole("radio", { name: "Year" }));
   const yearSchedule = screen.getByRole("group", { name: "Year schedule" });
   expect(within(yearSchedule).getAllByRole("heading", { level: 3 })).toHaveLength(12);
   const monthRows = yearSchedule.querySelectorAll("tr");
   expect(monthRows).toHaveLength(3);
   monthRows.forEach((row) => expect(row.children).toHaveLength(4));
-  expect(screen.getByRole("table", { name: "Lesson agenda" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Start date", exact: true }).textContent).toBe(`01/01/${now.getFullYear()}`);
+  expect(screen.getByRole("button", { name: "End date", exact: true }).textContent).toBe(`31/12/${now.getFullYear()}`);
   await user.click(screen.getByRole("button", { name: "Next period" }));
-  expect(screen.getByRole("heading", { name: String(new Date().getFullYear() + 1), exact: true })).toBeTruthy();
-  expect(screen.getByRole("table", { name: "Lesson agenda" }).textContent).toBe(originalAgenda);
-  await user.click(screen.getByRole("button", { name: "This Year" }));
-  expect(screen.getByRole("heading", { name: String(new Date().getFullYear()), exact: true })).toBeTruthy();
-  await user.selectOptions(mode, "week");
+  expect(screen.getByRole("heading", { name: String(now.getFullYear() + 1), exact: true })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Start date", exact: true }).textContent).toBe(`01/01/${now.getFullYear() + 1}`);
+  expect(within(screen.getByRole("navigation", { name: "Lesson pages" })).getByRole("button", { name: "Page 1" }).getAttribute("aria-current")).toBe("page");
+  await user.click(screen.getByRole("button", { name: "To today" }));
+  expect(screen.getByRole("heading", { name: String(now.getFullYear()), exact: true })).toBeTruthy();
+  await user.click(within(mode).getByRole("radio", { name: "Week" }));
   expect(screen.getByRole("group", { name: "Week schedule" })).toBeTruthy();
-  expect(screen.getByRole("table", { name: "Lesson agenda" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Start date", exact: true }).textContent).toBe(formatDMY(week));
 });
-
 it("uses compact months for the year and opens the selected month", async () => {
   const user = userEvent.setup();
   render(<CalendarPage />);
-  await user.selectOptions(screen.getByRole("combobox", { name: "Calendar mode" }), "year");
+  await user.click(within(screen.getByRole("radiogroup", { name: "Calendar mode" })).getByRole("radio", { name: "Year" }));
   const year = new Date().getFullYear();
   const january = screen.getByRole("group", { name: `January ${year}` });
   expect(within(january).getByRole("heading", { name: "January" })).toBeTruthy();
   expect(within(january).queryByRole("button", { name: "Previous month" })).toBeNull();
   expect(within(january).queryByText("Math 9")).toBeNull();
   await user.click(within(january).getByRole("button", { name: `15/01/${year}` }));
-  expect(screen.getByRole("combobox", { name: "Calendar mode" })).toHaveProperty("value", "month");
+  expect(within(screen.getByRole("radiogroup", { name: "Calendar mode" })).getByRole("radio", { name: "Month" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("heading", { name: `January ${year}` })).toBeTruthy();
 });
 
@@ -187,32 +203,24 @@ it("keeps date picker navigation and date selection after sharing the mini calen
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("filters agenda by its own inclusive date range and clears dates independently of the calendar", async () => {
+it("allows an independent inclusive date range and can return to calendar dates", async () => {
   const user = userEvent.setup();
   render(<CalendarPage />);
   const target = sampleLessons()[2];
-  const targetDate = parseISO(target.date);
-  async function pickDate(label: string) {
-    await user.click(screen.getByRole("button", { name: label, exact: true }));
-    const picker = screen.getByRole("dialog", { name: "Choose date" });
-    const now = new Date();
-    const monthDifference = (targetDate.getFullYear() - now.getFullYear()) * 12 + targetDate.getMonth() - now.getMonth();
-    for (let step = 0; step < Math.abs(monthDifference); step += 1) {
-      await user.click(within(picker).getByRole("button", { name: monthDifference > 0 ? "Next month" : "Previous month" }));
-    }
-    await user.click(within(picker).getByRole("button", { name: formatDMY(targetDate), exact: true }));
-  }
-  await pickDate("Start date");
-  await pickDate("End date");
+  await pickAgendaDate(user, "End date", target.date);
+  await pickAgendaDate(user, "Start date", target.date);
   const agenda = screen.getByRole("table", { name: "Lesson agenda" });
   expect(within(agenda).getAllByRole("row")).toHaveLength(2);
-  expect(within(agenda).getByText(formatDMY(targetDate))).toBeTruthy();
+  expect(within(agenda).getByText(formatDMY(parseISO(target.date)))).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Next period" }));
   expect(within(agenda).getAllByRole("row")).toHaveLength(2);
-  await user.click(screen.getByRole("button", { name: "Clear filters" }));
-  expect(within(agenda).getAllByRole("row")).toHaveLength(6);
+  expect(screen.getByRole("button", { name: "End date", exact: true }).textContent).toBe(formatDMY(parseISO(target.date)));
+  await user.click(screen.getByRole("button", { name: "Use calendar dates" }));
+  const newWeek = addDays(mondayOf(new Date()), 7);
+  expect(screen.getByRole("button", { name: "Start date", exact: true }).textContent).toBe(formatDMY(newWeek));
+  expect(screen.getByRole("button", { name: "End date", exact: true }).textContent).toBe(formatDMY(addDays(newWeek, 6)));
+  expect(screen.queryByText("Custom date range")).toBeNull();
 });
-
 it("hides attendance summaries on the calendar, highlights absences neutrally, and opens full attendance", async () => {
   const user = userEvent.setup();
   render(<CalendarPage />);
@@ -236,29 +244,25 @@ it("hides attendance summaries on the calendar, highlights absences neutrally, a
   expect(screen.getByRole("checkbox", { name: "An Nguyen" })).toHaveProperty("checked", true);
 });
 
-it("updates attendance counts per student without changing the lesson status", async () => {
+it("shows attendance as read-only in lesson details", async () => {
   const user = userEvent.setup();
   render(<CalendarPage />);
   const target = sampleLessons()[0];
   await user.click(screen.getByRole("button", { name: `Manage Math 9 on ${target.date}` }));
-  await user.click(screen.getByRole("button", { name: "Edit attendance" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "Attendance for Chi Le" }), "absent");
-  await user.click(screen.getByRole("button", { name: "Save attendance" }));
   const dialog = screen.getByRole("dialog", { name: "Math 9" });
-  expect(within(dialog).getByText("0/2 students present")).toBeTruthy();
-  expect(within(dialog).getByText("Scheduled")).toBeTruthy();
-  await user.click(within(dialog).getByRole("button", { name: "Edit attendance" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "Attendance for An Nguyen" }), "present");
-  await user.selectOptions(screen.getByRole("combobox", { name: "Attendance for Chi Le" }), "present");
-  await user.click(screen.getByRole("button", { name: "Save attendance" }));
-  expect(within(dialog).getByText("2/2 students present")).toBeTruthy();
-  expect(within(dialog).queryByRole("button", { name: "Schedule make-up" })).toBeNull();
-  await user.click(within(dialog).getAllByRole("button", { name: "Close", exact: true })[0]);
+  expect(within(dialog).getByText("1/2 students present")).toBeTruthy();
+  expect(within(dialog).getByRole("table", { name: "Student attendance" })).toBeTruthy();
+  expect(within(dialog).queryByRole("button", { name: "Edit attendance" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Save attendance" })).toBeNull();
+  expect(within(dialog).queryByRole("combobox")).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Schedule make-up" })).toBeTruthy();
 });
-
 it("paginates lessons with numbered pages and previous/next controls, resetting when filters change", async () => {
   const user = userEvent.setup();
   render(<CalendarPage />);
+  const sample = sampleLessons();
+  await pickAgendaDate(user, "End date", sample[5].date);
+  await pickAgendaDate(user, "Start date", sample[0].date);
   const agenda = screen.getByRole("table", { name: "Lesson agenda" });
   const pager = screen.getByRole("navigation", { name: "Lesson pages" });
   expect(within(agenda).getAllByRole("row")).toHaveLength(6);
@@ -279,7 +283,7 @@ it("paginates lessons with numbered pages and previous/next controls, resetting 
   expect(within(agenda).getAllByRole("row")).toHaveLength(2);
   await user.click(screen.getByRole("button", { name: "Clear filters" }));
   expect(within(pager).getByRole("button", { name: "Page 1" }).getAttribute("aria-current")).toBe("page");
-  expect(within(agenda).getAllByRole("row")).toHaveLength(6);
+  expect(within(agenda).getAllByRole("row")).toHaveLength(4);
 });
 it("creates one shared make-up with the selected roster and per-student fees", () => {
   const original = { ...lessons[0], absentStudents: ["An Nguyen", "Chi Le"], presentStudents: [] };
@@ -335,4 +339,24 @@ it("prevents empty make-up selection and excludes students who already have a ma
   expect(screen.getByText("Select at least one student with a recorded absence.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Confirm 0 lesson(s)" })).toHaveProperty("disabled", true);
   expect(onSave).not.toHaveBeenCalled();
+});
+
+it("opens the date picker outside the dialog scroll area and closes it without closing the lesson form", async () => {
+  const user = userEvent.setup();
+  const onClose = vi.fn();
+  render(<ScheduleEditor mode="create" date="2026-12-16" lessons={lessons} onSave={vi.fn()} onClose={onClose} />);
+  const dialog = screen.getByRole("dialog", { name: "Schedule lessons" });
+  const scrollBody = dialog.querySelector(".pw-dialog__body")!;
+  await user.click(screen.getByRole("button", { name: "Start date", exact: true }));
+  const picker = screen.getByRole("dialog", { name: "Choose date" });
+  expect(scrollBody.contains(picker)).toBe(false);
+  expect(dialog.contains(picker)).toBe(true);
+  expect(picker.style.top).not.toBe("");
+  await user.click(within(picker).getByRole("button", { name: "Next month" }));
+  expect(screen.getByRole("dialog", { name: "Choose date" })).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "Choose date" })).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Schedule lessons" })).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Start date", exact: true }));
 });

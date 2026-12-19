@@ -8,6 +8,7 @@ export { Card } from "./card";
 export { Checkbox } from "./checkbox";
 export { DatePicker } from "./date-picker";
 export { ConfirmDialog, Dialog } from "./dialog";
+export { FieldRow } from "./field-row";
 export { FeeBreakdown, type FeeRow } from "./fee-breakdown";
 export { FileRow } from "./file-row";
 export { FileUpload } from "./file-upload";

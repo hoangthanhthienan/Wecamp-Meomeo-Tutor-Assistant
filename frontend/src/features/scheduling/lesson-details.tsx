@@ -1,10 +1,9 @@
-import { useState } from "react";
-import { Avatar, Banner, Button, Card, Dialog, Icon, Select, StatusBadge, Table } from "../../components/ui";
+import { Avatar, Banner, Button, Card, Dialog, Icon, StatusBadge, Table } from "../../components/ui";
 import { parseISO, toMinutes } from "../../lib/date";
 import { formatVND } from "../../lib/format";
 import { attendanceSummary, CLASSES, lessonStudents, type Lesson } from "./schedule-model";
 
-export type Attendance = Record<string, "present" | "absent" | "pending">;
+type Attendance = Record<string, "present" | "absent" | "pending">;
 type Props = {
   lesson: Lesson;
   original?: Lesson;
@@ -12,22 +11,16 @@ type Props = {
   onReschedule: () => void;
   onCancel: () => void;
   onMakeup: () => void;
-  onAttendanceSave: (attendance: Attendance) => void;
 };
-export function LessonDetails({ lesson, original, onClose, onReschedule, onCancel, onMakeup, onAttendanceSave }: Props) {
+export function LessonDetails({ lesson, original, onClose, onReschedule, onCancel, onMakeup }: Props) {
   const students = lessonStudents(lesson);
   const recorded = Object.fromEntries(students.map((student) => [student,
     lesson.absentStudents.includes(student) ? "absent" : lesson.presentStudents?.includes(student) ? "present" : "pending",
   ])) as Attendance;
-  const [editing, setEditing] = useState(false);
-  const [attendance, setAttendance] = useState<Attendance>(recorded);
   const duration = toMinutes(lesson.end ?? lesson.start) - toMinutes(lesson.start);
   const canManage = lesson.status === "scheduled" || lesson.status === "makeup";
   return <Dialog open size="lg" title={CLASSES.find((item) => item.id === lesson.classId)?.name ?? lesson.student}
-    description="Lesson details" onClose={onClose} footer={editing ? <>
-      <Button variant="secondary" onClick={() => setEditing(false)}>Discard changes</Button>
-      <Button onClick={() => { onAttendanceSave(attendance); setEditing(false); }}>Save attendance</Button>
-    </> : <>
+    description="Lesson details" onClose={onClose} footer={<>
       <Button variant="secondary" onClick={onClose}>Close</Button>
       {lesson.absentStudents.length > 0 && lesson.status !== "cancelled" && <Button icon="repeat" onClick={onMakeup}>Schedule make-up</Button>}
     </>}>
@@ -36,7 +29,7 @@ export function LessonDetails({ lesson, original, onClose, onReschedule, onCance
     }).format(parseISO(lesson.date))}</span></div>
     <div className="pw-table__session"><Icon name="clock" /><span>{lesson.start}–{lesson.end} · {Math.floor(duration / 60)}h {duration % 60}m</span></div>
     <div className="pw-table__session"><StatusBadge status={lesson.status ?? "scheduled"} />
-      {canManage && !editing && <>
+      {canManage && <>
         <Button variant="ghost" size="sm" icon="edit" onClick={onReschedule}>Reschedule lesson</Button>
         <Button variant="danger" size="sm" onClick={onCancel}>Cancel lesson</Button>
       </>}
@@ -46,17 +39,11 @@ export function LessonDetails({ lesson, original, onClose, onReschedule, onCance
     <Card as="section" aria-label="Lesson attendance" padding="sm" className="pw-radios">
       <div className="pw-stat__top">
         <h3 className="heading">Attendance</h3>
-        {!editing && lesson.status !== "cancelled" && <Button variant="ghost" size="sm" onClick={() => {
-          setAttendance(recorded); setEditing(true);
-        }}>Edit attendance</Button>}
       </div>
       <p>{attendanceSummary(lesson) ?? "Attendance not recorded"}</p>
       <Table caption="Student attendance" rowKey="name" rows={students.map((name) => ({ name }))} columns={[
         { key: "name", header: "Student", render: ({ name }) => <div className="pw-table__session"><Avatar name={name} size="sm" /><span>{name}</span></div> },
-        { key: "attendance", header: "Attendance", render: ({ name }) => editing
-          ? <Select aria-label={`Attendance for ${name}`} value={attendance[name]} onChange={(event) => setAttendance((current) => ({ ...current, [name]: event.target.value as Attendance[string] }))}
-              options={[{ value: "pending", label: "Not recorded" }, { value: "present", label: "Present" }, { value: "absent", label: "Absent" }]} />
-          : recorded[name] === "pending" ? "Not recorded" : <StatusBadge status={recorded[name]} /> },
+        { key: "attendance", header: "Attendance", render: ({ name }) => recorded[name] === "pending" ? "Not recorded" : <StatusBadge status={recorded[name]} /> },
       ]} />
     </Card>
     <Card padding="sm"><details>

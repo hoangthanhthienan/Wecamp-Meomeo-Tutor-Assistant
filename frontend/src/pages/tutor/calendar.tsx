@@ -3,7 +3,7 @@ import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
 import {
   Button, Card, DatePicker, Dialog, MiniMonth, MonthGrid, Pagination, RadioGroup,
-  Select, StatusBadge, Table, TextField, ToastRegion, WeekGrid,
+  SegmentedControl, Select, StatusBadge, Table, TextField, ToastRegion, WeekGrid,
   type CalendarSession, type ToastItem,
 } from "../../components/ui";
 import { addDays, formatDMY, mondayOf, monthLabel, parseISO, toISO } from "../../lib/date";
@@ -20,8 +20,7 @@ export function CalendarPage() {
   const [classId, setClassId] = useState("all");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [agendaDates, setAgendaDates] = useState<{ start: string; end: string } | null>(null);
   const [agendaPage, setAgendaPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string>();
   const [editor, setEditor] = useState<Editor>();
@@ -36,6 +35,8 @@ export function CalendarPage() {
     : view === "month" ? new Date(anchor.getFullYear(), anchor.getMonth(), 1) : week;
   const periodEnd = view === "year" ? new Date(anchor.getFullYear(), 11, 31)
     : view === "month" ? new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0) : addDays(week, 6);
+  const startDate = agendaDates?.start ?? toISO(periodStart);
+  const endDate = agendaDates?.end ?? toISO(periodEnd);
   const periodLabel = view === "year" ? String(anchor.getFullYear()) : view === "month" ? monthLabel(anchor, "en")
     : new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).formatRange(week, periodEnd);
   const calendarLessons = lessons.map((lesson) => ({
@@ -60,13 +61,21 @@ export function CalendarPage() {
   const currentAgendaPage = Math.min(agendaPage, agendaPageCount);
   const agendaOffset = (currentAgendaPage - 1) * AGENDA_PAGE_SIZE;
   const shownAgenda = agenda.slice(agendaOffset, agendaOffset + AGENDA_PAGE_SIZE);
-  const hasAgendaFilters = Boolean(query || classId !== "all" || status !== "all" || startDate || endDate);
+  const hasAgendaFilters = Boolean(query || classId !== "all" || status !== "all" || agendaDates);
   const affected = selected ? affectedLessons(lessons, selected, cancelScope) : [];
   const notify = (title: string) => setToasts([{ id: "schedule-update", tone: "success", title }]);
+  function changeCalendarDate(nextDate: string) {
+    setDate(nextDate);
+    if (!agendaDates) setAgendaPage(1);
+  }
+  function changeCalendarView(nextView: string) {
+    setView(nextView);
+    if (!agendaDates) setAgendaPage(1);
+  }
   function navigate(direction: number) {
     const next = view === "year" ? new Date(anchor.getFullYear() + direction, 0, 1)
       : view === "month" ? new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1) : addDays(anchor, direction * 7);
-    setDate(toISO(next));
+    changeCalendarDate(toISO(next));
   }
   function select(session: CalendarSession) {
     setSelectedId(session.id);
@@ -82,7 +91,7 @@ export function CalendarPage() {
         ...lesson, id: crypto.randomUUID(), seriesId: mode === "create" && proposed.length > 1 ? seriesId : undefined,
       }))]);
     }
-    setDate(proposed[0].date);
+    changeCalendarDate(proposed[0].date);
     setEditor(undefined);
     notify(`${proposed.length} lesson(s) ${mode === "reschedule" ? "rescheduled" : "scheduled"}.`);
   }
@@ -101,13 +110,15 @@ export function CalendarPage() {
     <Card as="section" aria-label="Teaching calendar" padding="md"><div className="pw-radios">
       {/* <Banner title="Sample schedule">Explore scheduling with sample classes and lessons. Changes last until you reload this page.</Banner> */}
       <div className="pw-table__session">
-        <Select aria-label="Calendar mode" value={view} onChange={(event) => setView(event.target.value)} options={[
+        <SegmentedControl aria-label="Calendar mode" value={view} onChange={changeCalendarView} options={[
           { value: "week", label: "Week" }, { value: "month", label: "Month" }, { value: "year", label: "Year" },
         ]} />
+      </div>
+      <div className="pw-table__session">
         <nav className="page-header__actions" aria-label="Calendar navigation">
-          <Button variant="secondary" iconOnly icon="chevron-left" aria-label="Previous period" onClick={() => navigate(-1)} />
-          <Button variant="secondary" onClick={() => setDate(toISO(new Date()))}>{view === "year" ? "This Year" : view === "month" ? "This Month" : "This Week"}</Button>
-          <Button variant="secondary" iconOnly icon="chevron-right" aria-label="Next period" onClick={() => navigate(1)} />
+          <Button variant="secondary" onClick={() => changeCalendarDate(toISO(new Date()))}>To today</Button>
+          <Button variant="ghost" iconOnly icon="chevron-left" aria-label="Previous period" onClick={() => navigate(-1)} />
+          <Button variant="ghost" iconOnly icon="chevron-right" aria-label="Next period" onClick={() => navigate(1)} />
         </nav>
         <h2 className="heading" aria-live="polite">{periodLabel}</h2>
       </div>
@@ -115,7 +126,7 @@ export function CalendarPage() {
         startHour={Math.min(7, ...visible.map((lesson) => Number(lesson.start.slice(0, 2))))} endHour={Math.max(21, ...visible.map((lesson) => Math.ceil(Number(lesson.end?.slice(0, 2) ?? 0) + Number(lesson.end?.slice(3) ?? 0) / 60)))} onSelect={select}
         onSlotClick={(slotDate, time) => setEditor({ mode: "create", date: slotDate, time })} />}
       {view === "month" && <MonthGrid year={anchor.getFullYear()} month={anchor.getMonth()} sessions={visible}
-        selectedDate={date} onSelectDay={(day) => { setDate(day); setView("week"); }} />}
+        selectedDate={date} onSelectDay={(day) => { changeCalendarDate(day); changeCalendarView("week"); }} />}
       {view === "year" && <div className="pw-tablewrap__scroll" role="group" aria-label="Year schedule">
         <table className="pw-table" role="presentation"><tbody>
           {Array.from({ length: 3 }, (_, row) => <tr key={row}>
@@ -123,7 +134,7 @@ export function CalendarPage() {
               const month = row * 4 + column;
               return <td key={month}><MiniMonth fluid
                 view={new Date(anchor.getFullYear(), month, 1)} monthOnly value={date}
-                onPick={(day) => { setDate(day); setView("month"); }} /></td>;
+                onPick={(day) => { changeCalendarDate(day); changeCalendarView("month"); }} /></td>;
             })}
           </tr>)}
         </tbody></table>
@@ -141,14 +152,18 @@ export function CalendarPage() {
           { value: "makeup", label: "Make-up" }, { value: "cancelled", label: "Cancelled" },
           { value: "pending", label: "Pending" },
         ]} />
-        <DatePicker label="Start date" placeholder="Any start date" value={startDate} max={endDate || undefined} onChange={(value) => { setStartDate(value); setAgendaPage(1); }} />
-        <DatePicker label="End date" placeholder="Any end date" value={endDate} min={startDate || undefined} onChange={(value) => { setEndDate(value); setAgendaPage(1); }} />
+        <DatePicker label="Start date" value={startDate} max={endDate || undefined} onChange={(value) => { setAgendaDates({ start: value, end: endDate }); setAgendaPage(1); }} />
+        <DatePicker label="End date" value={endDate} min={startDate || undefined} onChange={(value) => { setAgendaDates({ start: startDate, end: value }); setAgendaPage(1); }} />
         {hasAgendaFilters && <div className="pw-field">
           <span className="pw-label" aria-hidden="true">&nbsp;</span>
           <Button variant="secondary" size="md" onClick={() => {
-            setSearch(""); setClassId("all"); setStatus("all"); setStartDate(""); setEndDate(""); setAgendaPage(1);
+            setSearch(""); setClassId("all"); setStatus("all"); setAgendaDates(null); setAgendaPage(1);
           }}>Clear filters</Button>
         </div>}
+      </div>
+      <div className="pw-table__session">
+        {agendaDates && <p className="page-header__desc">Custom date range</p>}
+        {agendaDates && <Button variant="ghost" size="sm" onClick={() => { setAgendaDates(null); setAgendaPage(1); }}>Use calendar dates</Button>}
       </div>
       <p className="page-header__desc" role="status">Showing {shownAgenda.length ? agendaOffset + 1 : 0}–{agendaOffset + shownAgenda.length} of {agenda.length} lessons</p>
       <Table caption="Lesson agenda" rowKey="id" rows={shownAgenda}
@@ -174,15 +189,7 @@ export function CalendarPage() {
       onReschedule={() => { setEditor({ mode: "reschedule", original: selected, date: selected.date }); setSelectedId(undefined); }}
       onCancel={() => setCancelling(true)}
       onMakeup={() => { setEditor({ mode: "makeup", original: selected, date: selected.date }); setSelectedId(undefined); }}
-      onAttendanceSave={(attendance) => {
-        setLessons((current) => current.map((lesson) => lesson.id === selected.id ? {
-          ...lesson,
-          absentStudents: Object.keys(attendance).filter((student) => attendance[student] === "absent"),
-          presentStudents: Object.keys(attendance).filter((student) => attendance[student] === "present"),
-          history: [...lesson.history, "Student attendance updated."],
-        } : lesson));
-        notify("Attendance updated.");
-      }} />}
+      />}
     {selected && !editor && cancelling && <Dialog open size="md" title="Cancel lessons"
       description={`${selected.student} · ${formatDMY(parseISO(selected.date))} · ${selected.start}–${selected.end}`}
       onClose={() => { setSelectedId(undefined); setCancelling(false); }}
