@@ -12,6 +12,27 @@ const MAX_LENGTH: Partial<Record<keyof StudentInput, number>> = {
   parentEmail: 254,
 };
 
+/** Only digits, spaces, +, - and . are allowed in a phone number. */
+const PHONE_CHARS = /^[\d\s+\-.]+$/;
+/** A Vietnamese number: 0 plus 9 digits, or +84 plus 9 digits. */
+const VN_PHONE = /^(0\d{9}|\+84\d{9})$/;
+
+export function isValidPhone(phone: string): boolean {
+  const value = phone.trim();
+  return PHONE_CHARS.test(value) && VN_PHONE.test(value.replace(/[\s.-]/g, ""));
+}
+
+/** Digits only, so "0901 234 567" and "0901234567" search the same. */
+export function phoneDigits(text: string): string {
+  return text.replace(/\D/g, "");
+}
+
+/** A name needs at least 2 characters and at least one letter, so "B" or "123" is rejected. */
+export function isValidName(name: string): boolean {
+  const value = name.trim();
+  return value.length >= 2 && /\p{L}/u.test(value);
+}
+
 export function validateStudent(values: StudentFormValues): StudentFormErrors {
   const errors: StudentFormErrors = {};
 
@@ -24,6 +45,15 @@ export function validateStudent(values: StudentFormValues): StudentFormErrors {
 
   if (!values.fullName.trim()) {
     errors.fullName = "Enter the student's name.";
+  } else if (!isValidName(values.fullName)) {
+    errors.fullName = "Use at least 2 characters, including a letter.";
+  }
+
+  for (const key of ["phone", "parentPhone"] as const) {
+    const value = values[key].trim();
+    if (value && !errors[key] && !isValidPhone(value)) {
+      errors[key] = "Enter a phone number like 0901 234 567 or +84 901 234 567.";
+    }
   }
 
   const email = values.parentEmail.trim();

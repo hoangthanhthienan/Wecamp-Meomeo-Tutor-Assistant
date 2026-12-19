@@ -42,7 +42,11 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
   const [saveFailed, setSaveFailed] = useState(false);
 
   // Shown while typing, so the tutor sees it before pressing Save.
-  const sameName = student ? [] : findSameName(values.fullName, existing);
+  // When editing, the student being edited does not count as a duplicate of themselves.
+  const sameName = findSameName(
+    values.fullName,
+    existing.filter((s) => s.id !== student?.id),
+  );
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -73,7 +77,7 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
             Cancel
           </Button>
           <Button type="submit" form="student-form" loading={saving}>
-            {sameName.length > 0 ? "Add anyway" : "Save"}
+            {sameName.length > 0 ? (student ? "Save anyway" : "Add as a new student") : "Save"}
           </Button>
         </>
       }
@@ -108,7 +112,7 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
                 {sameName
                   .map((s) => (s.phone ? `${s.fullName} (${s.phone})` : s.fullName))
                   .join(", ")}
-                . If this is the same person, close this form and edit or enroll them instead.
+                . If this is the same person, close this form and edit or enroll them instead. Different people can share a name.
               </Banner>
             )}
           </Fragment>

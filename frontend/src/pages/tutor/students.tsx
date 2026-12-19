@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
@@ -16,7 +16,7 @@ import {
 } from "../../components/ui";
 import { EnrollmentsDialog } from "../../features/students/enrollments-dialog";
 import { StudentFormDialog } from "../../features/students/student-form-dialog";
-import { normalizeText } from "../../features/students/validate-student";
+import { normalizeText, phoneDigits } from "../../features/students/validate-student";
 import {
   createStudent,
   deleteStudent,
@@ -30,7 +30,12 @@ import {
 function matches(student: Student, query: string): boolean {
   const fields = [student.fullName, student.phone, student.parentName, student.parentPhone];
   const needle = normalizeText(query.trim());
-  return fields.some((field) => field && normalizeText(field).includes(needle));
+  // A number typed with or without spaces finds the same student.
+  const digits = phoneDigits(query);
+  return fields.some(
+    (field) =>
+      field && (normalizeText(field).includes(needle) || (digits.length > 0 && phoneDigits(field).includes(digits))),
+  );
 }
 
 const columns: TableColumn<Student>[] = [
@@ -73,6 +78,10 @@ export function StudentsPage() {
   const [editing, setEditing] = useState<Student | "new" | null>(null);
   const [enrolling, setEnrolling] = useState<Student | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const dismissToast = useCallback(
+    (id: string | number) => setToasts((current) => current.filter((t) => t.id !== id)),
+    [],
+  );
   const [showArchived, setShowArchived] = useState(false);
   const [deleting, setDeleting] = useState<Student | null>(null);
   const [deleteError, setDeleteError] = useState("");
@@ -267,7 +276,8 @@ export function StudentsPage() {
 
       <ToastRegion
         toasts={toasts}
-        onDismiss={(id) => setToasts((current) => current.filter((t) => t.id !== id))}
+        autoDismissMs={5000}
+        onDismiss={dismissToast}
       />
     </>
   );

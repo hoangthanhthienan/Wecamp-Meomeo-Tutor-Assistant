@@ -115,7 +115,7 @@ test("student input is trimmed, limited and checked", () => {
 });
 
 test("a patch only touches the fields it sends", () => {
-  const { value, errors } = parseStudentInput({ phone: "0901" }, true);
+  const { value, errors } = parseStudentInput({ phone: "0901234567" }, true);
   assert.deepEqual(errors, {});
-  assert.deepEqual(value, { phone: "0901" });
+  assert.deepEqual(value, { phone: "0901234567" });
 });

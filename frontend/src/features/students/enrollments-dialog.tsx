@@ -93,7 +93,9 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
       setValues({ classId, startsOn, endsOn });
     } else if (next.kind === "end") {
       const { classId, startsOn } = next.enrollment;
-      setValues({ classId, startsOn, endsOn: startsOn > today ? startsOn : today });
+      const { endsOn } = next.enrollment;
+      const earliest = startsOn > today ? startsOn : today;
+      setValues({ classId, startsOn, endsOn: endsOn && endsOn < earliest ? endsOn : earliest });
     }
   }
 
@@ -249,11 +251,22 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
                         : `From ${formatDate(enrollment.startsOn)}`}
                     </span>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                      <Button variant="secondary" size="sm" onClick={() => open({ kind: "edit", enrollment })}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-label={`Edit dates for ${className(enrollment.classId)}`}
+                        onClick={() => open({ kind: "edit", enrollment })}
+                      >
                         Edit dates
                       </Button>
-                      {!enrollment.endsOn && (
-                        <Button variant="danger" size="sm" onClick={() => open({ kind: "end", enrollment })}>
+                      {/* An enrollment with a future end date can still be ended earlier. */}
+                      {(!enrollment.endsOn || enrollment.endsOn >= today) && (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          aria-label={`End enrollment in ${className(enrollment.classId)}`}
+                          onClick={() => open({ kind: "end", enrollment })}
+                        >
                           End
                         </Button>
                       )}
@@ -289,7 +302,7 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
 
         {view.kind === "edit" && errors.classId && <Banner tone="danger">{errors.classId}</Banner>}
 
-        {(view.kind === "end" || (view.kind === "edit" && values.endsOn)) && (
+        {view.kind === "end" && (
           <DatePicker
             label="Last day in class *"
             value={values.endsOn ?? ""}
@@ -297,6 +310,34 @@ export function EnrollmentsDialog({ student, onClose }: EnrollmentsDialogProps) 
             onChange={(endsOn) => change({ endsOn })}
           />
         )}
+
+        {/* The end date is optional: a fixed-length course sets it now, an open one leaves it out. */}
+        {(view.kind === "add" || view.kind === "edit") &&
+          (values.endsOn ? (
+            <>
+              <DatePicker
+                label="Last day in class"
+                value={values.endsOn}
+                error={errors.endsOn}
+                onChange={(endsOn) => change({ endsOn })}
+              />
+              <div>
+                <Button variant="secondary" size="sm" onClick={() => change({ endsOn: null })}>
+                  Remove end date
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => change({ endsOn: values.startsOn || today })}
+              >
+                Set an end date
+              </Button>
+            </div>
+          ))}
       </div>
     </Dialog>
   );

@@ -1,0 +1,91 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import * as enrollmentService from "../src/features/students/enrollment-service";
+import { EnrollmentsDialog } from "../src/features/students/enrollments-dialog";
+import * as invitationService from "../src/features/students/invitation-service";
+import type { Student } from "../src/features/students/student-service";
+
+vi.mock("../src/features/students/enrollment-service");
+vi.mock("../src/features/students/invitation-service");
+
+const student: Student = {
+  id: "s1",
+  fullName: "Minh Anh",
+  phone: null,
+  parentName: null,
+  parentPhone: null,
+  parentEmail: null,
+  notes: null,
+  status: "ACTIVE",
+  linked: false,
+};
+
+const iso = (offsetDays: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+function enrollment(id: string, className: string, startsOn: string, endsOn: string | null) {
+  return { id, studentId: "s1", classId: `c-${id}`, className, startsOn, endsOn };
+}
+
+function setup(enrollments: ReturnType<typeof enrollment>[]) {
+  vi.mocked(enrollmentService.listClassOptions).mockResolvedValue([]);
+  vi.mocked(enrollmentService.listEnrollments).mockResolvedValue(enrollments);
+  vi.mocked(invitationService.getInviteSummary).mockResolvedValue({ linked: false, state: "none" } as never);
+  render(<EnrollmentsDialog student={student} onClose={() => undefined} />);
+}
+
+describe("EnrollmentsDialog", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  it("lets the tutor end an enrollment early while its end date is still ahead", async () => {
+    setup([enrollment("1", "Toán 9", iso(-30), iso(30))]);
+    expect(await screen.findByRole("button", { name: "End enrollment in Toán 9" })).toBeTruthy();
+  });
+
+  it("shows no End button once the end date has passed", async () => {
+    setup([enrollment("2", "English 7", iso(-60), iso(-5))]);
+    await screen.findByText("English 7");
+    expect(screen.queryByRole("button", { name: /End enrollment in/ })).toBeNull();
+  });
+
+  it("names the class on each action button for screen readers", async () => {
+    setup([enrollment("1", "Toán 9", iso(-30), null)]);
+    expect(await screen.findByRole("button", { name: "Edit dates for Toán 9" })).toBeTruthy();
+  });
+
+  it("can remove the end date while editing, reopening the enrollment", async () => {
+    vi.mocked(enrollmentService.updateEnrollment).mockImplementation(async (id, input) => ({
+      ...enrollment("2", "English 7", input.startsOn, input.endsOn),
+      id,
+    }));
+    setup([enrollment("2", "English 7", iso(-60), iso(-5))]);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Edit dates for English 7" }));
+    await user.click(screen.getByRole("button", { name: "Remove end date" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(enrollmentService.updateEnrollment).toHaveBeenCalledWith("2", expect.objectContaining({ endsOn: null })),
+    );
+  });
+
+  it("can set an end date when enrolling a student in a fixed-length course", async () => {
+    vi.mocked(enrollmentService.listClassOptions).mockResolvedValue([{ id: "c-9", name: "IELTS" }]);
+    vi.mocked(enrollmentService.listEnrollments).mockResolvedValue([]);
+    vi.mocked(invitationService.getInviteSummary).mockResolvedValue({ linked: false, state: "none" } as never);
+    render(<EnrollmentsDialog student={student} onClose={() => undefined} />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Enroll in a class" }));
+    expect(screen.getByRole("button", { name: "Set an end date" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Set an end date" }));
+    expect(screen.getByRole("button", { name: "Remove end date" })).toBeTruthy();
+  });
+});
