@@ -6,6 +6,7 @@ import { StudentFormDialog } from "../src/features/students/student-form-dialog"
 import * as studentService from "../src/features/students/student-service";
 import type { Student } from "../src/features/students/student-service";
 import { StudentsPage } from "../src/pages/tutor/students";
+import { ApiError } from "../src/services/api";
 
 vi.mock("../src/features/students/student-service");
 
@@ -62,6 +63,43 @@ describe("StudentFormDialog", () => {
     render(<StudentFormDialog student={lan} existing={[lan, other]} onSave={vi.fn()} onClose={() => undefined} />);
     expect(screen.getByText(/already exists/i)).toBeTruthy();
   });
+  it("shows the server's per-field messages under the fields and focuses the first one", async () => {
+    const onSave = vi.fn().mockRejectedValue(
+      new ApiError(400, "Invalid input.", {
+        code: "VALIDATION_ERROR",
+        fields: { parentEmail: "This email is already used by another student.", unknownField: "ignored" },
+      }),
+    );
+    render(<StudentFormDialog student={null} existing={[]} onSave={onSave} onClose={() => undefined} />);
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Full name *"), "Minh Anh");
+    await user.type(screen.getByLabelText("Student phone"), "0901234567");
+    await user.type(screen.getByLabelText("Parent email"), "p@example.com");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("This email is already used by another student.")).toBeTruthy();
+    expect(screen.queryByText(/check your connection/i)).toBeNull();
+    expect(screen.queryByText("ignored")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Parent email")));
+  });
+
+  it("shows the server's message for a rejected save, and the connection hint only when the request failed", async () => {
+    const onSave = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(409, "This student was changed by someone else."))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<StudentFormDialog student={null} existing={[]} onSave={onSave} onClose={() => undefined} />);
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Full name *"), "Minh Anh");
+    await user.type(screen.getByLabelText("Student phone"), "0901234567");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("This student was changed by someone else.")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/check your connection/i)).toBeTruthy();
+  });
 });
 
 describe("StudentsPage list", () => {
@@ -102,5 +140,34 @@ describe("StudentsPage list", () => {
     await waitFor(() => expect(screen.getAllByRole("row").length - 1).toBe(1));
     expect(screen.getByText("Học Sinh Đặc Biệt")).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Students pages" })).toBeNull();
+  });
+
+  it("sorts by a column when its header is clicked, and flips on a second click", async () => {
+    vi.mocked(studentService.listStudents).mockResolvedValue([
+      { ...student("1", "Trần Văn Bình", "0903000000"), parentName: "Cúc" },
+      { ...student("2", "Nguyễn Minh Anh", "0901000000"), parentName: null },
+      { ...student("3", "Phạm Thị Cúc", "0902000000"), parentName: "An" },
+    ]);
+    render(<StudentsPage />);
+    const user = userEvent.setup();
+    await screen.findByText("Nguyễn Minh Anh");
+
+    const firstNames = () =>
+      screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[1].textContent);
+
+    await user.click(screen.getByRole("button", { name: "Phone" }));
+    expect(firstNames()).toEqual(["0901000000", "0902000000", "0903000000"]);
+    expect(screen.getByRole("columnheader", { name: "Phone" }).getAttribute("aria-sort")).toBe("ascending");
+
+    await user.click(screen.getByRole("button", { name: "Phone" }));
+    expect(firstNames()).toEqual(["0903000000", "0902000000", "0901000000"]);
+
+    // Empty values stay at the bottom whichever way the column is sorted.
+    await user.click(screen.getByRole("button", { name: "Parent" }));
+    const parents = () =>
+      screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[2].textContent);
+    expect(parents()).toEqual(["An", "Cúc", "—"]);
+    await user.click(screen.getByRole("button", { name: "Parent" }));
+    expect(parents()).toEqual(["Cúc", "An", "—"]);
   });
 });

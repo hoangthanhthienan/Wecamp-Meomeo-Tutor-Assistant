@@ -1,6 +1,7 @@
 import { Fragment, useRef, useState, type FormEvent } from "react";
 
 import { Banner, Button, Dialog, TextField } from "../../components/ui";
+import { ApiError } from "../../services/api";
 import type { Student, StudentInput } from "./student-service";
 import {
   findSameName,
@@ -41,7 +42,7 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
   });
   const [errors, setErrors] = useState<StudentFormErrors>({});
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
 
   // Shown while typing, so the tutor sees it before pressing Save.
@@ -58,21 +59,34 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
     const nextErrors = validateStudent(values);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
-      // Keyboard and screen reader users land on the first field to fix, not on the Save button.
-      requestAnimationFrame(() =>
-        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
-      );
+      focusFirstError();
       return;
     }
 
     setSaving(true);
-    setSaveFailed(false);
+    setSaveError("");
     try {
       await onSave(toStudentInput(values));
-    } catch {
-      setSaveFailed(true);
+    } catch (error) {
       setSaving(false);
+      const serverErrors = fieldErrorsFrom(error);
+      if (Object.keys(serverErrors).length > 0) {
+        // The server rejected specific fields: show each message under its field.
+        setErrors(serverErrors);
+        focusFirstError();
+      } else if (error instanceof ApiError && error.status < 500) {
+        setSaveError(error.message);
+      } else {
+        setSaveError("Check your connection and try again.");
+      }
     }
+  }
+
+  // Keyboard and screen reader users land on the first field to fix, not on the Save button.
+  function focusFirstError() {
+    requestAnimationFrame(() =>
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+    );
   }
 
   return (
@@ -98,9 +112,9 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
         onSubmit={handleSubmit}
         style={{ display: "grid", gap: "var(--space-4)" }}
       >
-        {saveFailed && (
+        {saveError && (
           <Banner tone="danger" title="Could not save">
-            Check your connection and try again.
+            {saveError}
           </Banner>
         )}
         {FIELDS.map((field) => (
@@ -131,4 +145,16 @@ export function StudentFormDialog({ student, existing, onSave, onClose }: Studen
       </form>
     </Dialog>
   );
+}
+
+const FIELD_KEYS = new Set<string>(FIELDS.map((field) => field.key));
+
+/** The server's per-field messages for fields this form shows; anything else is ignored. */
+function fieldErrorsFrom(error: unknown): StudentFormErrors {
+  if (!(error instanceof ApiError) || !error.fields) return {};
+  const errors: StudentFormErrors = {};
+  for (const [key, message] of Object.entries(error.fields)) {
+    if (FIELD_KEYS.has(key)) errors[key as keyof StudentFormErrors] = message;
+  }
+  return errors;
 }

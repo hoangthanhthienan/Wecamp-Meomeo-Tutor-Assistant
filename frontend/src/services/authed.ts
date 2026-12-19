@@ -17,7 +17,10 @@ export async function authedRequest<T>(path: string, init: { method?: string; bo
     const body = await response.json().catch(() => null);
     const error = body?.error;
     const message = typeof error === "string" ? error : error?.message ?? `Request failed (${response.status}).`;
-    throw new ApiError(response.status, message);
+    throw new ApiError(response.status, message, {
+      code: typeof error?.code === "string" ? error.code : undefined,
+      fields: error && typeof error.fields === "object" ? error.fields : undefined,
+    });
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

@@ -42,10 +42,23 @@ function matches(student: Student, query: string): boolean {
 
 const PAGE_SIZE = 20;
 
+type SortKey = "fullName" | "phone" | "parentName" | "parentPhone";
+
+/** Names sort by given name; other columns as text, with empty values always last. */
+function compareStudents(a: Student, b: Student, key: SortKey, dir: "asc" | "desc"): number {
+  const sign = dir === "asc" ? 1 : -1;
+  if (key === "fullName") return sign * compareByGivenName(a, b);
+  const left = a[key];
+  const right = b[key];
+  if (!left || !right) return left === right ? compareByGivenName(a, b) : left ? -1 : 1;
+  return sign * left.localeCompare(right, "vi") || compareByGivenName(a, b);
+}
+
 const columns: TableColumn<Student>[] = [
   {
     key: "fullName",
     header: "Student",
+    sortable: true,
     strong: true,
     render: (student) => (
       <span style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
@@ -55,9 +68,9 @@ const columns: TableColumn<Student>[] = [
       </span>
     ),
   },
-  { key: "phone", header: "Phone", render: (student) => student.phone ?? "—" },
-  { key: "parentName", header: "Parent", render: (student) => student.parentName ?? "—" },
-  { key: "parentPhone", header: "Parent phone", render: (student) => student.parentPhone ?? "—" },
+  { key: "phone", header: "Phone", sortable: true, render: (student) => student.phone ?? "—" },
+  { key: "parentName", header: "Parent", sortable: true, render: (student) => student.parentName ?? "—" },
+  { key: "parentPhone", header: "Parent phone", sortable: true, render: (student) => student.parentPhone ?? "—" },
 ];
 
 /** On a phone, the numbers sit under the name: the parent's phone is what a tutor needs most. */
@@ -65,6 +78,7 @@ const narrowColumns: TableColumn<Student>[] = [
   {
     key: "fullName",
     header: "Student",
+    sortable: true,
     strong: true,
     render: (student) => (
       <span style={{ display: "grid", gap: "var(--space-1)" }}>
@@ -90,6 +104,8 @@ export function StudentsPage() {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [sortKey, setSortKey] = useState<SortKey>("fullName");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   // null: dialog closed. "new": adding. A Student: editing that student.
   const [editing, setEditing] = useState<Student | "new" | null>(null);
   const [enrolling, setEnrolling] = useState<Student | null>(null);
@@ -157,7 +173,18 @@ export function StudentsPage() {
   const visible = students
     .filter((student) => showArchived || student.status === "ACTIVE")
     .filter((student) => matches(student, query))
-    .sort(compareByGivenName);
+    .sort((a, b) => compareStudents(a, b, sortKey, sortDir));
+
+  // Clicking the sorted column flips the order; another column starts ascending.
+  function handleSort(key: string) {
+    const next = key as SortKey;
+    if (next === sortKey) setSortDir(sortDir === "asc" ? "desc" : "asc");
+    else {
+      setSortKey(next);
+      setSortDir("asc");
+    }
+    setPage(1);
+  }
 
   // Long lists are split into pages; a new search or filter starts again from page 1.
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
@@ -228,6 +255,9 @@ export function StudentsPage() {
             rowKey="id"
             columns={narrow ? narrowColumns : columns}
             rows={pageRows}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSort={handleSort}
             empty={`No students match "${query.trim()}".`}
             rowActions={(student) => (
               <span style={{ display: "inline-flex", gap: "var(--space-2)" }}>
