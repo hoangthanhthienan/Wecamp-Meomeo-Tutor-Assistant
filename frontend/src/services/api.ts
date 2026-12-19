@@ -7,7 +7,9 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   const response = await fetch(`${origin}${path}`, init);
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new ApiError(response.status, body?.error ?? `Request failed (${response.status}).`);
+    const errPayload = body?.error;
+    const errMsg = typeof errPayload === "string" ? errPayload : errPayload?.message ?? `Request failed (${response.status}).`;
+    throw new ApiError(response.status, errMsg);
   }
   return await response.json() as T;
 }

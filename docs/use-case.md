@@ -34,8 +34,8 @@
 | Class type | Schedule and capacity | Tuition policies and session tracking |
 |---|---|---|
 | Fixed Group Class | Recurring lessons, configured capacity or unlimited | Fixed monthly, per scheduled session, per attended session |
-| Fixed Private Class | Recurring lessons, one active student | Fixed monthly, per scheduled session, hourly |
-| Flexible Private Class | Available slots, one student per slot | Per booked session, hourly; prepaid session balance tracking is available separately |
+| Fixed Private Class | Recurring lessons, one active student | Fixed monthly, per scheduled session, per session, hourly; prepaid session balance tracking is available separately |
+| Flexible Private Class | Available slots, one student per slot | Per booked session, per session, hourly; prepaid session balance tracking is available separately |
 | Fixed Course | A set total of lessons, configured capacity or unlimited | Fixed course fee, per scheduled session |
 | Workshop | One event, configured capacity or unlimited | One-time fee |
 
@@ -48,12 +48,13 @@ Students can open published class details directly or through a shared link and 
 | Fixed monthly | Monthly fee | One full fee per calendar month when the enrollment is active for any part of that month |
 | Per scheduled session | Session rate | Each completed lesson during the enrollment period, including student absences |
 | Per attended session | Session rate | Each completed lesson marked Present |
+| Per session | Session rate | Each completed lesson marked Present or No-show; Absent is excused and not billed |
 | Hourly | Hourly rate | Completed lesson's scheduled duration in minutes / 60 multiplied by hourly rate |
 | Per booked session | Booking rate | Each completed private booking |
 | Fixed course fee | Course fee per student | One fee for the course enrollment |
 | One-time fee | Workshop fee per student | One fee for the workshop enrollment |
 
-The system calculates tuition from the class policy, configured amount, enrollment, schedule, and attendance or booking records as applicable. Canceled lessons create no new session tuition. Monthly, course, and workshop fees are independent of attendance. Hourly and booked-session tuition applies to a delivered lesson even when its student is absent. Prepaid session balances are not a tuition calculation: the tutor records the starting balance and UC12 tracks deductions separately.
+The system calculates tuition from the class policy, configured amount, enrollment, schedule, and attendance or booking records as applicable. Canceled lessons create no new session tuition. Monthly, course, and workshop fees are independent of attendance. Hourly and booked-session tuition applies to a delivered lesson even when its student is absent. For the per-session policy, the tutor decides per absence: Absent means excused (not billed), No-show means billable (the tutor had already prepared or traveled). Present is always billable. Prepaid session balances are not a tuition calculation: the tutor records the starting balance and UC12 tracks deductions separately.
 
 The tutor reviews the calculated tuition, may adjust the amount with a description, and saves the tuition record. Payment is recorded manually after it is received outside the app; the app does not collect payments or connect to a payment gateway. Prepaid session balances are entered by the tutor and reduced when eligible lessons are attended.
 
@@ -62,8 +63,8 @@ The tutor reviews the calculated tuition, may adjust the amount with a descripti
 - The tutor controls fixed lesson dates. Enrollment determines roster membership on each date.
 - Class type determines the allowed schedule and tuition options. Type and policy changes are available before enrollment or lesson history exists.
 - New lessons use current prices. Existing lessons retain their saved rates.
-- A make-up includes a tutor-confirmed choice of inclusion in the existing fee or an additional charge.
-- Booking leaves prepaid session balances unchanged. An attended lesson deducts one remaining session; the tutor updates the balance if a correction is needed.
+- A make-up is available for Private classes only. It includes a tutor-confirmed choice of inclusion in the existing fee or an additional charge, stored on the lesson record.
+- Booking leaves prepaid session balances unchanged. An attended lesson deducts one remaining session; the tutor updates the balance if a correction is needed. Prepaid tracking is available for both Fixed Private and Flexible Private classes.
 - Notifications appear in the app with an unread count and links to the relevant records.
 
 ## UC01 — Register an account
@@ -337,9 +338,10 @@ The tutor reviews the calculated tuition, may adjust the amount with a descripti
   - Leaving before confirmation discards the change.
 - **Postconditions:** The confirmed action is saved and visible to authorized users. A rejected or canceled action preserves the existing records.
 - **Business rules:**
+  - Make-up is available for Private classes only (Fixed Private and Flexible Private). Group classes do not offer make-up.
   - A make-up contains only the selected student.
   - Canceled lessons create no new tuition record or session deduction.
-  - The tutor confirms whether a make-up is included or charged separately. Included make-ups consume no additional prepaid session.
+  - The tutor confirms whether a make-up is included or charged separately. The choice is stored on the make-up lesson record. Included make-ups are excluded from tuition calculation and consume no additional prepaid session. Additional-charge make-ups follow normal tuition and prepaid rules.
   - The tutor can correct a tuition record in UC10 if a schedule change affects the recorded amount.
 
 ### Developer self-tests
@@ -442,7 +444,7 @@ The tutor reviews the calculated tuition, may adjust the amount with a descripti
 - **ID:** UC12
 - **Diagram ref:** Flow 06
 - **Actor(s):** Tutor
-- **Preconditions:** The student is enrolled in a class with a manually recorded prepaid session balance.
+- **Preconditions:** The student is enrolled in a Private class (Fixed Private or Flexible Private) with a manually recorded prepaid session balance.
 - **Basic flow:**
   1. Open the student's prepaid session balance.
   2. Review the recorded starting balance and session history.
@@ -668,10 +670,12 @@ The tutor reviews the calculated tuition, may adjust the amount with a descripti
   - A taken or conflicting slot prompts another selection.
   - An existing booking opens directly.
   - An empty prepaid session balance is shown to the tutor; the tutor can update the balance manually.
+  - **Cancellation:** The student may cancel a confirmed booking at least 2 hours before the lesson start time. Free cancellation removes the booking and reopens the slot. Cancellation less than 2 hours before the lesson is blocked; the system treats this as a No-show: the lesson remains on the calendar, the tutor marks attendance as No-show, and billing applies per tuition policy. After a lesson is completed, cancellation is not available.
 - **Postconditions:** The confirmed action is saved and visible to authorized users. A rejected or canceled action preserves the existing records.
 - **Business rules:**
   - One student per slot, including concurrent requests.
   - Booking creates no tuition record and does not deduct a prepaid session.
+  - Free cancellation requires at least 2 hours before the lesson start time. Late cancellation or no-show follows the class tuition policy.
   - Keep other students' personal details private.
 
 ### Developer self-tests
@@ -679,6 +683,8 @@ The tutor reviews the calculated tuition, may adjust the amount with a descripti
 - **AC-18.01** - Have two accounts confirm the same slot and verify one success.
 - **AC-18.02** - Retry and verify one booking.
 - **AC-18.03** - Verify booking leaves prepaid session balance unchanged.
+- **AC-18.04** - Cancel a booking more than 2 hours before the lesson and verify the slot reopens and no tuition is charged.
+- **AC-18.05** - Attempt cancellation less than 2 hours before the lesson and verify it is blocked.
 
 ## UC19 — View personal attendance history
 
@@ -903,5 +909,8 @@ The tutor reviews the calculated tuition, may adjust the amount with a descripti
 | E2E10 | Record tuition and an offline payment | Recorded status and date appear to both roles; student receives updates |
 | E2E11 | Access another student's tuition or notification reference | Access is denied |
 | E2E12 | Accept an invitation for a learner with existing history | Original enrollment and history remain linked |
+| E2E13 | Per-session policy: mark one absence as Absent and another as No-show | Absent is excused (not billed); No-show is billed at the frozen rate |
+| E2E14 | Cancel a Flexible Private booking more than 2 hours before lesson | Booking removed, slot reopens, no tuition charge |
+| E2E15 | Cancel a Flexible Private booking less than 2 hours before lesson | Cancellation blocked; tutor marks No-show through normal attendance |
 
 Exercise every allowed class-type and tuition-policy combination, and verify unavailable combinations are rejected.
