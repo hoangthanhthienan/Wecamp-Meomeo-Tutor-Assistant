@@ -160,7 +160,7 @@ Approval rechecks availability and student status, creates a session with the cu
 
 ```ts
 type AttendanceInput = {
-  status: "present" | "absent";
+  status: "present" | "absent" | "no_show";
   notes: string | null;          // Up to 2000 characters; visible to linked portal users
 };
 type Attendance = AttendanceInput & {
@@ -171,7 +171,7 @@ type Attendance = AttendanceInput & {
 };
 ```
 
-PUT replaces the attendance and feedback for one session; repeat submissions update one record rather than append duplicates. A first write requires an active student, a noncancelled session, and startsAt not in the future; it marks the session completed atomically. Existing attendance may be corrected after the student is archived. Missing attendance returns 404; the UI displays that state as unmarked, not absent.
+PUT replaces the attendance and feedback for one session; repeat submissions update one record rather than append duplicates. A first write requires an active student, a noncancelled session, and startsAt not in the future; it marks the session completed atomically. Existing attendance may be corrected after the student is archived. Missing attendance returns 404; the UI displays that state as unmarked (Pending), not absent. Attendance statuses: `present` (student attended), `absent` (excused — not billed under per-session policy), `no_show` (billable — tutor arrived or slot was held).
 
 Corrections preserve an audit record of actor, timestamp, and old/new values. A correction that would make an original session present while it has a noncancelled make-up returns `409 INVALID_STATE`. Fees and reports recalculate from the current attendance; previous values remain in audit history. The list filters by session start time and sorts by that time then session ID.
 
@@ -204,7 +204,7 @@ type Payment = {
 type FeeLine = {
   sessionId: string;
   startsAt: string;
-  attendance: "present" | "absent" | "unmarked";
+  attendance: "present" | "absent" | "no_show" | "unmarked";
   unitPrice: number;
   charge: number;
 };
@@ -220,7 +220,7 @@ type MonthlyFees = {
 };
 ```
 
-Each noncancelled session in the billing month appears in the breakdown; present attendance contributes its frozen unitPrice, absent/unmarked attendance contributes zero. Charges are the sum of line charges, so joining mid-month needs no prorating.
+Each noncancelled session in the billing month appears in the breakdown. Charge per line depends on the class tuition policy: for per-scheduled-session, all completed sessions are charged at their frozen unitPrice regardless of attendance; for per-attended-session, only present attendance is charged; for per-session, present and no-show are charged while absent (excused) is zero; for hourly, delivered sessions are charged by duration. Absent/unmarked attendance contributes zero unless the policy bills regardless. Charges are the sum of line charges, so joining mid-month needs no prorating.
 
 Opening balance is all earlier charges minus nonvoided payments dated before the month. Paid is nonvoided payments dated in the month. Closing balance = opening balance + charges - paid. Payments reduce the student's running balance, rather than being assigned to an enrollment or a particular session.
 
