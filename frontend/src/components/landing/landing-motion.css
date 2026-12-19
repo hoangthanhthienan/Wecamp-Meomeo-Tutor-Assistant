@@ -1,0 +1,124 @@
+/* Landing page motion. Everything here is inside prefers-reduced-motion: no-preference. */
+
+.landing-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 30;
+  height: 4px;
+  background: linear-gradient(90deg, var(--pop-pink), var(--pop-yellow), var(--pop-green));
+  transform-origin: 0 50%;
+  transform: scaleX(var(--progress, 0));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Scroll reveal. The animation uses "backwards" fill so hover transforms still work afterwards. */
+  .reveal:not(.is-in) {
+    opacity: 0;
+  }
+
+  .reveal.is-in {
+    animation: reveal-up 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms) backwards;
+  }
+
+  .reveal--left.is-in {
+    animation-name: reveal-left;
+  }
+
+  .reveal--right.is-in {
+    animation-name: reveal-right;
+  }
+
+  .reveal--pop.is-in {
+    animation-name: reveal-pop;
+    animation-duration: 0.9s;
+    animation-timing-function: cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  @keyframes reveal-up {
+    from { opacity: 0; transform: translateY(36px); }
+  }
+
+  @keyframes reveal-left {
+    from { opacity: 0; transform: translateX(-48px); }
+  }
+
+  @keyframes reveal-right {
+    from { opacity: 0; transform: translateX(48px); }
+  }
+
+  @keyframes reveal-pop {
+    from { opacity: 0; transform: translateY(24px) scale(0.86) rotate(-3deg); }
+  }
+
+  /* Hero entrance */
+  .landing-hero__copy > * {
+    animation: reveal-up 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  .landing-hero__copy > :nth-child(2) { animation-delay: 0.1s; }
+  .landing-hero__copy > :nth-child(3) { animation-delay: 0.22s; }
+  .landing-hero__copy > :nth-child(4) { animation-delay: 0.34s; }
+
+  .landing-hero__title em {
+    background: linear-gradient(var(--pop-yellow), var(--pop-yellow)) 0 90% / 0% 0.38em no-repeat;
+    animation: marker 0.9s cubic-bezier(0.6, 0, 0.2, 1) 0.9s forwards;
+  }
+
+  @keyframes marker {
+    to { background-size: 100% 0.38em; }
+  }
+
+  @keyframes pop-in {
+    from { opacity: 0; scale: 0.4; }
+  }
+
+  .landing-cta__shape {
+    animation: spin 28s linear infinite;
+  }
+
+  .landing-card__shape {
+    animation: drift 5s ease-in-out infinite alternate;
+  }
+
+  @keyframes drift {
+    to { translate: -8px -10px; rotate: 6deg; }
+  }
+
+  @keyframes spin {
+    to { rotate: 360deg; }
+  }
+
+  /* Card and step hovers */
+  .landing-card {
+    transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+
+  .landing-card:hover {
+    transform: translateY(-6px) rotate(-1deg);
+  }
+
+  .landing-card:hover .landing-card__shape {
+    animation: wiggle 0.6s ease-in-out;
+  }
+
+  @keyframes wiggle {
+    25% { transform: rotate(-12deg) scale(1.1); }
+    60% { transform: rotate(9deg) scale(1.1); }
+  }
+
+  .landing-step__number {
+    transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+
+  .landing-step:hover .landing-step__number {
+    transform: rotate(-8deg) scale(1.12);
+  }
+
+  .landing-cta .pw-btn {
+    transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1), background-color 0.15s ease-out;
+  }
+
+  .landing-cta .pw-btn:hover {
+    transform: translateY(-3px) scale(1.04);
+  }
+}
