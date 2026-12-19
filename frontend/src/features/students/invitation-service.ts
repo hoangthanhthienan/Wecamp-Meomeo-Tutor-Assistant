@@ -3,12 +3,12 @@
 // with API calls. Token creation, hashing and expiry checks belong to the backend.
 
 export type InvitationInput = {
-  // Both ids are kept: the use case ties an invitation to a class, while the
-  // schema design ties it to the student profile.
+  // The invitation belongs to the student profile (as in the schema design), so accepting
+  // it links every class the student is enrolled in with this tutor.
   studentId: string;
-  classId: string;
   studentName: string;
-  className: string;
+  /** Names of the classes the link covers, shown to the student so they can check them. */
+  classNames: string[];
   recipientEmail: string;
 };
 
@@ -21,6 +21,8 @@ export type Invitation = InvitationInput & {
   correctionNote?: string;
   /** ISO timestamp */
   expiresAt: string;
+  /** ISO timestamp, set once the link has been emailed to the student. */
+  emailedAt?: string;
 };
 
 /** What the person opening an invitation link should see. */
@@ -33,8 +35,8 @@ export type InvitationState =
   | "already-linked"
   | "correction-requested";
 
-/** How the latest invitation for one class looks to the tutor. */
-export type ClassInviteState = "none" | "pending" | "expired" | "correction-requested";
+/** How the latest invitation for a student looks to the tutor. */
+export type InviteState = "none" | "pending" | "expired" | "correction-requested";
 
 const STORAGE_KEY = "meodesk.mock.invitations";
 const VALID_DAYS = 7;
@@ -58,38 +60,35 @@ export function invitationUrl(invitation: Invitation): string {
 }
 
 /**
- * Whether the student is linked to an account, the usable invitation for this class, if any,
+ * Whether the student is linked to an account, the usable invitation, if any,
  * and the latest invitation the student sent back for correction, if it is still unanswered.
  */
 export async function getInvitationStatus(
   studentId: string,
-  classId: string,
 ): Promise<{ linked: boolean; pending: Invitation | null; correction: Invitation | null }> {
   const forStudent = read().filter((i) => i.studentId === studentId);
-  const forClass = forStudent.filter((i) => i.classId === classId);
   return {
     linked: forStudent.some((i) => i.status === "accepted"),
-    pending: forClass.find((i) => i.status === "pending" && !isExpired(i)) ?? null,
-    correction: forClass.findLast((i) => i.status === "correction-requested") ?? null,
+    pending: forStudent.find((i) => i.status === "pending" && !isExpired(i)) ?? null,
+    correction: forStudent.findLast((i) => i.status === "correction-requested") ?? null,
   };
 }
 
-/** For the enrollment list: whether the student is linked, and the invite state of each class. */
+/** For the enrollment list: whether the student is linked, and the state of the latest invite. */
 export async function getInviteSummary(
   studentId: string,
-): Promise<{ linked: boolean; byClass: Record<string, ClassInviteState> }> {
+): Promise<{ linked: boolean; state: InviteState }> {
   const forStudent = read().filter((i) => i.studentId === studentId);
-  const byClass: Record<string, ClassInviteState> = {};
+  let state: InviteState = "none";
   for (const i of forStudent) {
     if (i.status === "revoked" || i.status === "accepted") continue;
-    // Later invitations replace earlier ones for the same class.
-    byClass[i.classId] =
-      i.status === "correction-requested" ? "correction-requested" : isExpired(i) ? "expired" : "pending";
+    // Later invitations replace earlier ones.
+    state = i.status === "correction-requested" ? "correction-requested" : isExpired(i) ? "expired" : "pending";
   }
-  return { linked: forStudent.some((i) => i.status === "accepted"), byClass };
+  return { linked: forStudent.some((i) => i.status === "accepted"), state };
 }
 
-/** Creates a new invitation. Older pending links for the same student and class stop working. */
+/** Creates a new invitation. Older pending links for the same student stop working. */
 export async function createInvitation(input: InvitationInput): Promise<Invitation> {
   const invitations = read();
   if (invitations.some((i) => i.studentId === input.studentId && i.status === "accepted")) {
@@ -106,7 +105,6 @@ export async function createInvitation(input: InvitationInput): Promise<Invitati
   write([
     ...invitations.map((i) =>
       i.studentId === input.studentId &&
-        i.classId === input.classId &&
         (i.status === "pending" || i.status === "correction-requested")
         ? { ...i, status: "revoked" as const }
         : i,
@@ -148,4 +146,17 @@ export async function requestCorrection(token: string, note: string): Promise<In
     ),
   );
   return "correction-requested";
+}
+
+/**
+ * Emails the invite link to the recipient. Mock: the backend has no mail endpoint yet.
+ * Replace the body with the API call that sends the invitation email.
+ */
+export async function sendInvitationEmail(token: string): Promise<Invitation> {
+  const invitations = read();
+  const invitation = invitations.find((i) => i.token === token);
+  if (!invitation) throw new Error("Invitation not found.");
+  const sent = { ...invitation, emailedAt: new Date().toISOString() };
+  write(invitations.map((i) => (i.token === token ? sent : i)));
+  return sent;
 }

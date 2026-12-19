@@ -6,19 +6,20 @@ import {
   createInvitation,
   getInvitationStatus,
   invitationUrl,
+  sendInvitationEmail,
   type Invitation,
 } from "./invitation-service";
 import type { Student } from "./student-service";
 
 type InviteDialogProps = {
   student: Student;
-  classId: string;
-  className: string;
+  /** Names of the classes the student is enrolled in; the link covers all of them. */
+  classNames: string[];
   onBack: () => void;
   onClose: () => void;
 };
 
-export function InviteDialog({ student, classId, className, onBack, onClose }: InviteDialogProps) {
+export function InviteDialog({ student, classNames, onBack, onClose }: InviteDialogProps) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [linked, setLinked] = useState(false);
   const [invitation, setInvitation] = useState<Invitation | null>(null);
@@ -28,9 +29,11 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  const [emailing, setEmailing] = useState(false);
+  const [emailFailed, setEmailFailed] = useState(false);
 
   useEffect(() => {
-    getInvitationStatus(student.id, classId)
+    getInvitationStatus(student.id)
       .then((result) => {
         setLinked(result.linked);
         setInvitation(result.pending);
@@ -40,7 +43,7 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
         setStatus("ready");
       })
       .catch(() => setStatus("error"));
-  }, [student.id, classId]);
+  }, [student.id]);
 
   async function create(event?: FormEvent) {
     event?.preventDefault();
@@ -58,9 +61,8 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
     try {
       const created = await createInvitation({
         studentId: student.id,
-        classId,
         studentName: student.fullName,
-        className,
+        classNames,
         recipientEmail,
       });
       setInvitation(created);
@@ -69,6 +71,19 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
       setSaveFailed(true);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function emailLink(token: string) {
+    if (emailing) return;
+    setEmailing(true);
+    setEmailFailed(false);
+    try {
+      setInvitation(await sendInvitationEmail(token));
+    } catch {
+      setEmailFailed(true);
+    } finally {
+      setEmailing(false);
     }
   }
 
@@ -86,8 +101,10 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
   return (
     <Dialog
       open
-      title={`Invite to ${className}`}
-      description={`${student.fullName} can use the link to connect their account and see this class.`}
+      title={`Invite ${student.fullName}`}
+      description={`${student.fullName} can use the link to connect their account and see ${
+        classNames.length === 1 ? "this class" : `all ${classNames.length} classes`
+      }: ${classNames.join(", ")}.`}
       onClose={onClose}
       footer={
         <>
@@ -100,9 +117,19 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
             </Button>
           )}
           {status === "ready" && !linked && invitation && (
-            <Button icon={copy === "copied" ? "check" : undefined} onClick={() => copyLink(link)}>
-              {copy === "copied" ? "Copied" : "Copy link"}
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                icon={invitation.emailedAt ? "check" : undefined}
+                loading={emailing}
+                onClick={() => emailLink(invitation.token)}
+              >
+                {invitation.emailedAt ? "Email sent. Send again" : "Send by email"}
+              </Button>
+              <Button icon={copy === "copied" ? "check" : undefined} onClick={() => copyLink(link)}>
+                {copy === "copied" ? "Copied" : "Copy link"}
+              </Button>
+            </>
           )}
         </>
       }
@@ -119,6 +146,12 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
         {saveFailed && (
           <Banner tone="danger" title="Could not create the link">
             Try again in a moment.
+          </Banner>
+        )}
+
+        {emailFailed && (
+          <Banner tone="danger" title="Could not send the email">
+            Try again, or copy the link and send it yourself.
           </Banner>
         )}
 
@@ -157,7 +190,9 @@ export function InviteDialog({ student, classId, className, onBack, onClose }: I
               label="Invite link"
               readOnly
               value={link}
-              hint={`For ${invitation.recipientEmail}. Expires on ${formatDMY(new Date(invitation.expiresAt))}.`}
+              hint={`For ${invitation.recipientEmail}${
+                invitation.emailedAt ? ` (emailed ${formatDMY(new Date(invitation.emailedAt))})` : ""
+              }. Expires on ${formatDMY(new Date(invitation.expiresAt))}.`}
               onFocus={(event) => event.target.select()}
             />
             {copy === "failed" && (

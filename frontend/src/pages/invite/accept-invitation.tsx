@@ -100,7 +100,7 @@ export function AcceptInvitationPage() {
   if (state === "accepted") {
     return (
       <Banner tone="success" title="You're in">
-        This invitation for {invitation?.className} has been accepted.
+        This invitation has been accepted. You are linked to {invitation?.classNames.join(", ")}.
       </Banner>
     );
   }
@@ -123,15 +123,15 @@ export function AcceptInvitationPage() {
 
   return (
     <div style={{ display: "grid", gap: "var(--space-4)" }}>
-      <h1 className="heading">Join {invitation?.className}</h1>
+      <h1 className="heading">Connect to {invitation?.tutorName}</h1>
       <p>
         Your tutor invited you to connect to the student profile of{" "}
-        <strong>{invitation?.studentName}</strong>. Accept only if this is you and this is the class
-        you expect.
+        <strong>{invitation?.studentName}</strong>. Accept only if this is you and these are the
+        classes you expect.
       </p>
       <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "var(--space-2) var(--space-4)", margin: 0 }}>
-        <dt>Class</dt>
-        <dd style={{ margin: 0 }}>{invitation?.className}</dd>
+        <dt>{invitation && invitation.classNames.length === 1 ? "Class" : "Classes"}</dt>
+        <dd style={{ margin: 0 }}>{invitation?.classNames.join(", ")}</dd>
         <dt>Tutor</dt>
         <dd style={{ margin: 0 }}>{invitation?.tutorName}</dd>
         <dt>Student profile</dt>
@@ -146,7 +146,7 @@ export function AcceptInvitationPage() {
         <>
           <TextField
             label="What needs to be fixed? *"
-            hint="For example: wrong class, or this is not my profile."
+            hint="For example: a class is missing, or this is not my profile."
             multiline
             value={note}
             error={noteError}
