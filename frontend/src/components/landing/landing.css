@@ -1,0 +1,549 @@
+/* Landing page (/home). Pop colours are allowed here; the app itself stays monochrome. */
+
+.landing {
+  position: relative;
+  background:
+    radial-gradient(60% 40% at 20% 10%, rgb(42 27 24 / 0.025), transparent 70%),
+    radial-gradient(50% 35% at 85% 55%, rgb(42 27 24 / 0.03), transparent 70%),
+    var(--paper);
+  color: var(--ink);
+}
+
+/* Content sits above the falling stationery. */
+.landing > main,
+.landing > .landing-footer {
+  position: relative;
+  z-index: 1;
+}
+
+.landing a:focus-visible,
+.landing summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.landing-container {
+  width: min(1120px, calc(100% - 2 * var(--space-6)));
+  margin-inline: auto;
+}
+
+.landing-skip {
+  position: absolute;
+  left: var(--space-4);
+  top: -48px;
+  z-index: 40;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.landing-skip:focus {
+  top: var(--space-2);
+}
+
+/* Header */
+
+.landing-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.landing-header__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 64px;
+}
+
+.landing-header__nav {
+  display: none;
+  gap: var(--space-6);
+  margin-left: auto;
+}
+
+.landing-header__nav a {
+  color: var(--ink);
+  font: var(--text-label);
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.landing-header__nav a:hover {
+  color: var(--accent-strong);
+}
+
+.landing-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.landing-header__actions .landing-header__signin {
+  display: none;
+}
+
+@media (min-width: 520px) {
+  .landing-header__actions .landing-header__signin {
+    display: inline-flex;
+  }
+}
+
+@media (min-width: 768px) {
+  .landing-header__nav {
+    display: flex;
+  }
+
+  .landing-header__actions {
+    margin-left: 0;
+  }
+}
+
+/* Shared pieces */
+
+.landing-section {
+  padding-block: var(--space-12);
+  scroll-margin-top: 72px;
+}
+
+@media (min-width: 768px) {
+  .landing-section {
+    padding-block: var(--space-16);
+  }
+}
+
+.landing-section__head {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-8);
+}
+
+.landing-h2 {
+  max-width: 18ch;
+  font: var(--text-display);
+  font-size: clamp(30px, 5vw, 44px);
+  line-height: 1.12;
+}
+
+/* The second line of a display heading. Sour Gummy is never set in italic: the contrast comes from
+   the line break only: the whole heading keeps one bold weight. */
+.landing em {
+  font-style: normal;
+  font-weight: inherit;
+}
+
+.landing-h2 em,
+.landing-hero__title em {
+  display: block;
+  width: fit-content;
+}
+
+.landing-section__head--center {
+  justify-items: center;
+  text-align: center;
+}
+
+.landing-section__head--center .landing-h2 {
+  max-width: 22ch;
+}
+
+.landing-section__head--center .landing-h2 em {
+  margin-inline: auto;
+}
+
+.landing-shape {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.landing-chip {
+  display: inline-block;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  color: var(--on-accent);
+  font: 700 15px/1 var(--font-sans);
+  white-space: nowrap;
+}
+
+.landing-chip--pink {
+  background: var(--pop-pink);
+}
+
+.landing-chip--yellow {
+  background: var(--pop-yellow);
+}
+
+.landing-chip--mint {
+  background: var(--pop-mint);
+}
+
+.landing-chip--lavender {
+  background: var(--accent);
+}
+
+/* Hero */
+
+.landing-hero {
+  position: relative;
+  padding-block: var(--space-12) var(--space-8);
+  overflow: hidden;
+  scroll-margin-top: 64px;
+}
+
+.landing-hero__inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: var(--space-12);
+  align-items: center;
+}
+
+.landing-hero__copy {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-6);
+}
+
+.landing-hero__title {
+  font: var(--text-display-xl);
+  font-size: clamp(40px, 9vw, 64px);
+  line-height: 1.06;
+}
+
+.landing-hero__lead {
+  max-width: 46ch;
+  color: var(--ink-muted);
+  font-size: 18px;
+  line-height: 28px;
+}
+
+.landing-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+@media (min-width: 900px) {
+  .landing-hero {
+    padding-block: var(--space-16) var(--space-12);
+  }
+
+  .landing-hero__inner {
+    grid-template-columns: 1.1fr 0.9fr;
+  }
+}
+
+/* Features (bento): colour blocks with a tag, a two-line title and one big shape, no icons. */
+
+.landing-bento {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing-card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-3);
+  min-height: 260px;
+  padding: var(--space-6) var(--space-6) var(--space-12);
+  overflow: hidden;
+  border-radius: 28px;
+  color: var(--on-accent);
+}
+
+.landing-card > :not(.landing-card__shape) {
+  position: relative;
+  z-index: 1;
+}
+
+.landing-card--green { background: var(--pop-green); }
+.landing-card--yellow { background: var(--pop-yellow); }
+.landing-card--pink { background: var(--pop-pink); }
+.landing-card--lavender { background: var(--accent); }
+.landing-card--mint { background: var(--pop-mint); }
+.landing-card--peach { background: var(--pop-peach); }
+
+.landing-card__tag {
+  padding: 2px var(--space-3);
+  border: 1.5px solid currentColor;
+  border-radius: var(--radius-pill);
+  font: 700 13px/20px var(--font-sans);
+}
+
+.landing-card__title {
+  display: grid;
+  max-width: 16ch;
+  font: 900 clamp(24px, 2.6vw, 30px)/1.1 var(--font-display);
+}
+
+/* Second line of a card title: same bold as the first line. */
+.landing-card__accent {
+  font-weight: inherit;
+}
+
+.landing-card__body {
+  max-width: 32ch;
+  font: 500 15px/22px var(--font-sans);
+}
+
+.landing-card__shape {
+  position: absolute;
+  right: -24px;
+  bottom: -36px;
+  width: 132px;
+  pointer-events: none;
+}
+
+.landing-card__shape--blob {
+  width: 150px;
+}
+
+.landing-card__shape--half {
+  bottom: -6px;
+  width: 170px;
+}
+
+.landing-card__shape--squiggle {
+  right: -12px;
+  bottom: 8px;
+  width: 150px;
+}
+
+.landing-card--green .landing-card__shape { color: var(--pop-yellow); }
+.landing-card--lavender .landing-card__shape { color: var(--pop-mint); }
+.landing-card--mint .landing-card__shape { color: var(--accent); }
+.landing-card--yellow .landing-card__shape { color: var(--pop-green); }
+.landing-card--pink .landing-card__shape { color: var(--pop-yellow); }
+.landing-card--peach .landing-card__shape { color: var(--pop-pink); }
+
+@media (min-width: 640px) {
+  .landing-bento {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .landing-card--wide {
+    grid-column: span 2;
+  }
+
+  .landing-card--wide .landing-card__shape {
+    width: 200px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .landing-bento {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .landing-card {
+    min-height: 280px;
+  }
+}
+
+/* How it works */
+
+.landing-steps {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing-step {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.landing-step__number {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--pop-yellow);
+  color: var(--on-accent);
+  font: 900 28px/1 var(--font-display);
+}
+
+.landing-step:nth-child(2) .landing-step__number {
+  background: var(--pop-pink);
+}
+
+.landing-step:nth-child(3) .landing-step__number {
+  background: var(--pop-mint);
+}
+
+.landing-step__title {
+  font: var(--text-heading);
+  font-size: 22px;
+}
+
+.landing-step__body {
+  color: var(--ink-muted);
+}
+
+@media (min-width: 768px) {
+  .landing-steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* FAQ */
+
+/* FAQ on one half, the sign-up and sign-in box on the other (stacked below 960px). */
+.landing-faq {
+  display: grid;
+  gap: var(--space-8);
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .landing-faq {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: var(--space-12);
+  }
+
+  /* As tall as the FAQ column, also while a question is open: heading at the top, buttons at the bottom. */
+  .landing-faq .landing-cta {
+    align-content: space-between;
+  }
+}
+
+.landing-faq__list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.landing-faq__item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.landing-faq__item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  cursor: pointer;
+  font: var(--text-heading);
+  list-style: none;
+}
+
+.landing-faq__item summary::-webkit-details-marker {
+  display: none;
+}
+
+.landing-faq__item summary svg {
+  flex: none;
+  transition: transform 0.15s ease-out;
+}
+
+.landing-faq__item[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.landing-faq__item p {
+  padding: 0 var(--space-6) var(--space-5);
+  color: var(--ink-muted);
+}
+
+/* Final call to action */
+
+.landing-cta {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-6);
+  overflow: hidden;
+  border-radius: 28px;
+  background: var(--pop-green);
+  color: var(--on-accent);
+}
+
+.landing-cta .landing-h2,
+.landing-cta__actions {
+  position: relative;
+  z-index: 1;
+}
+
+.landing-cta .landing-h2 {
+  max-width: 14ch;
+}
+
+.landing-cta__shape {
+  position: absolute;
+  right: -40px;
+  bottom: -50px;
+  width: 220px;
+  color: var(--pop-mint);
+}
+
+.landing-cta__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.landing-cta .pw-btn--secondary {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+@media (min-width: 768px) {
+  .landing-cta {
+    padding: var(--space-12);
+  }
+}
+
+/* Footer */
+
+.landing-footer {
+  border-top: 1px solid var(--line);
+}
+
+.landing-footer__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-8);
+}
+
+.landing-footer nav {
+  display: flex;
+  gap: var(--space-6);
+}
+
+.landing-footer nav a {
+  color: var(--ink);
+  font: var(--text-label);
+  font-size: 15px;
+}
+
+.landing-footer p {
+  color: var(--ink-muted);
+  font: var(--text-body-sm);
+}

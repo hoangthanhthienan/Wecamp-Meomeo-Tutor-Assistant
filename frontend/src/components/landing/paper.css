@@ -1,0 +1,94 @@
+/* Lined paper and falling stationery, shared by the landing and auth pages. */
+
+/* Lined paper, drawn in paper-background.tsx. It scrolls with the page like a real sheet. */
+.landing-paper {
+  --paper-rule: color-mix(in srgb, #5b8fd0 38%, transparent);
+  --paper-margin: color-mix(in srgb, #e0605a 55%, transparent);
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.landing-paper__rules {
+  display: block;
+}
+
+.landing-paper__margin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: max(14px, calc((100% - 1120px) / 2 - 48px));
+  width: 2px;
+  background: var(--paper-margin);
+}
+
+@media (max-width: 639px) {
+  .landing-paper__margin {
+    left: 10px;
+  }
+}
+
+[data-theme="dark"] .landing-paper {
+  --paper-rule: color-mix(in srgb, #8fb3e6 16%, transparent);
+  --paper-margin: color-mix(in srgb, #ff8a80 28%, transparent);
+}
+
+/* Falling stationery behind the whole page, faint so it never competes with the content.
+   Without motion it would only be clutter, so it is hidden. */
+.landing-falling {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-falling {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    overflow: hidden;
+    container-type: size;
+    pointer-events: none;
+  }
+
+  .landing-falling__piece {
+    position: absolute;
+    top: 0;
+    opacity: 0.3;
+    animation: fall var(--fall) linear var(--delay) infinite;
+  }
+
+  .landing-falling__sway {
+    display: block;
+    animation: sway calc(var(--fall) / 4) ease-in-out var(--delay) infinite alternate;
+  }
+
+  .landing-falling__piece svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    animation: tumble var(--fall) linear var(--delay) infinite;
+  }
+
+  @keyframes fall {
+    from { transform: translateY(-140px); }
+    to { transform: translateY(calc(100cqh + 40px)); }
+  }
+
+  @keyframes sway {
+    from { translate: calc(var(--sway) * -1) 0; }
+    to { translate: var(--sway) 0; }
+  }
+
+  @keyframes tumble {
+    to { rotate: var(--spin); }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 639px) {
+  /* Fewer pieces on phones so the copy stays readable. */
+  .landing-falling__piece:nth-child(even) {
+    display: none;
+  }
+}

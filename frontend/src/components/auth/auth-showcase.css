@@ -1,0 +1,113 @@
+/* Decorative panel beside the sign-in and register forms (>= 960px). It sits on the lined paper. */
+
+.auth-showcase {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .auth-showcase {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-self: start;
+    height: 100vh;
+    height: 100svh;
+    gap: var(--space-8);
+    z-index: 1;
+    overflow: hidden;
+    padding: var(--space-12) var(--space-12) var(--space-12) var(--space-12);
+    color: var(--ink);
+  }
+
+  .auth-showcase__brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    align-self: flex-start;
+  }
+
+  .auth-showcase__brand .brand__name {
+    color: var(--ink);
+  }
+
+  .auth-showcase__eyebrow {
+    margin: 0 0 var(--space-3);
+    font: 800 14px/20px var(--font-sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .auth-showcase__title {
+    margin: 0;
+    max-width: 14ch;
+    font: 900 clamp(38px, 4.4vw, 58px)/1.05 var(--font-display);
+  }
+
+  .auth-showcase__title em {
+    display: block;
+    font-style: normal;
+    font-weight: inherit;
+  }
+
+  .auth-showcase__points {
+    display: grid;
+    gap: var(--space-2);
+    margin: var(--space-6) 0 0;
+    padding: 0;
+    list-style: none;
+    font: 700 17px/24px var(--font-sans);
+  }
+
+  .auth-showcase__points li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .auth-showcase__cards {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+    margin-bottom: var(--space-4);
+  }
+
+  .auth-showcase__card {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--ink);
+    font: 500 14px/20px var(--font-sans);
+  }
+
+  .auth-showcase__card small {
+    display: block;
+    color: var(--ink-muted);
+  }
+
+  .auth-showcase__card--fee {
+    margin-left: var(--space-8);
+  }
+
+  .auth-showcase__time {
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 800;
+  }
+
+  .auth-showcase__mascot {
+    position: absolute;
+    z-index: 1;
+    right: 14%;
+    bottom: 5%;
+    width: 112px;
+    height: 112px;
+  }
+}
