@@ -1,16 +1,209 @@
+import { useState } from "react";
 import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
+import {
+  Button, Card, DatePicker, Dialog, MiniMonth, MonthGrid, Pagination, RadioGroup,
+  Select, StatusBadge, Table, TextField, ToastRegion, WeekGrid,
+  type CalendarSession, type ToastItem,
+} from "../../components/ui";
+import { addDays, formatDMY, mondayOf, monthLabel, parseISO, toISO } from "../../lib/date";
+import { LessonDetails } from "../../features/scheduling/lesson-details";
+import { ScheduleEditor } from "../../features/scheduling/schedule-editor";
+import { attendanceSummary, affectedLessons, CLASSES, lessonStudents, sampleLessons, type Lesson, type Mode } from "../../features/scheduling/schedule-model";
 
+const AGENDA_PAGE_SIZE = 5;
+type Editor = { mode: Mode; original?: Lesson; date: string; time?: string };
 export function CalendarPage() {
-  return (
-    <>
-      <PageHeader title="Calendar" description="Weekly and monthly teaching schedule." />
-      <div className="page-placeholder">
-        <EmptyState
-          title="Coming soon"
-          body="This page is a placeholder. The feature owner implements it here."
-        />
+  const [lessons, setLessons] = useState<Lesson[]>(() => sampleLessons());
+  const [date, setDate] = useState(toISO(new Date()));
+  const [view, setView] = useState("week");
+  const [classId, setClassId] = useState("all");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [agendaPage, setAgendaPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [editor, setEditor] = useState<Editor>();
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelScope, setCancelScope] = useState("one");
+  const [reason, setReason] = useState("");
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const selected = lessons.find((lesson) => lesson.id === selectedId);
+  const anchor = parseISO(date);
+  const week = mondayOf(anchor);
+  const periodStart = view === "year" ? new Date(anchor.getFullYear(), 0, 1)
+    : view === "month" ? new Date(anchor.getFullYear(), anchor.getMonth(), 1) : week;
+  const periodEnd = view === "year" ? new Date(anchor.getFullYear(), 11, 31)
+    : view === "month" ? new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0) : addDays(week, 6);
+  const periodLabel = view === "year" ? String(anchor.getFullYear()) : view === "month" ? monthLabel(anchor, "en")
+    : new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).formatRange(week, periodEnd);
+  const calendarLessons = lessons.map((lesson) => ({
+    ...lesson,
+    student: CLASSES.find((item) => item.id === lesson.classId)?.name ?? "Lesson",
+    subject: undefined,
+    note: undefined,
+    hasAbsences: lesson.absentStudents.length > 0,
+  }));
+  const visible = calendarLessons.filter((lesson) => lesson.date >= toISO(periodStart) && lesson.date <= toISO(periodEnd))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+  const query = search.trim().toLocaleLowerCase();
+  const agenda = lessons.filter((lesson) => {
+    const lessonClass = CLASSES.find((item) => item.id === lesson.classId);
+    const students = lessonStudents(lesson);
+    const searchable = [lesson.student, lesson.subject, lessonClass?.name, ...students].join(" ").toLocaleLowerCase();
+    return (classId === "all" || lesson.classId === classId) &&
+      (status === "all" || lesson.status === status) && (!query || searchable.includes(query)) &&
+      (!startDate || lesson.date >= startDate) && (!endDate || lesson.date <= endDate);
+  }).sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+  const agendaPageCount = Math.max(1, Math.ceil(agenda.length / AGENDA_PAGE_SIZE));
+  const currentAgendaPage = Math.min(agendaPage, agendaPageCount);
+  const agendaOffset = (currentAgendaPage - 1) * AGENDA_PAGE_SIZE;
+  const shownAgenda = agenda.slice(agendaOffset, agendaOffset + AGENDA_PAGE_SIZE);
+  const hasAgendaFilters = Boolean(query || classId !== "all" || status !== "all" || startDate || endDate);
+  const affected = selected ? affectedLessons(lessons, selected, cancelScope) : [];
+  const notify = (title: string) => setToasts([{ id: "schedule-update", tone: "success", title }]);
+  function navigate(direction: number) {
+    const next = view === "year" ? new Date(anchor.getFullYear() + direction, 0, 1)
+      : view === "month" ? new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1) : addDays(anchor, direction * 7);
+    setDate(toISO(next));
+  }
+  function select(session: CalendarSession) {
+    setSelectedId(session.id);
+    setCancelling(false); setCancelScope("one"); setReason("");
+  }
+  function save(proposed: Lesson[], mode: Mode) {
+    if (mode === "reschedule") {
+      const updates = new Map(proposed.map((lesson) => [lesson.id, lesson]));
+      setLessons((current) => current.map((lesson) => updates.get(lesson.id) ?? lesson));
+    } else {
+      const seriesId = crypto.randomUUID();
+      setLessons((current) => [...current, ...proposed.map((lesson) => ({
+        ...lesson, id: crypto.randomUUID(), seriesId: mode === "create" && proposed.length > 1 ? seriesId : undefined,
+      }))]);
+    }
+    setDate(proposed[0].date);
+    setEditor(undefined);
+    notify(`${proposed.length} lesson(s) ${mode === "reschedule" ? "rescheduled" : "scheduled"}.`);
+  }
+  function cancelLessons() {
+    const ids = new Set(affected.map((lesson) => lesson.id));
+    setLessons((current) => current.map((lesson) => ids.has(lesson.id) ? {
+      ...lesson, status: "cancelled", history: [...lesson.history, `Cancelled. ${reason}`.trim()],
+    } : lesson));
+    setSelectedId(undefined); setCancelling(false);
+    notify(`${affected.length} lesson(s) cancelled.`);
+  }
+  return <>
+    <PageHeader title="Calendar" description="Plan recurring lessons and manage changes to your teaching schedule."
+      actions={<Button icon="plus" onClick={() => setEditor({ mode: "create", date })}>Schedule lessons</Button>} />
+    <div className="pw-radios">
+    <Card as="section" aria-label="Teaching calendar" padding="md"><div className="pw-radios">
+      {/* <Banner title="Sample schedule">Explore scheduling with sample classes and lessons. Changes last until you reload this page.</Banner> */}
+      <div className="pw-table__session">
+        <Select aria-label="Calendar mode" value={view} onChange={(event) => setView(event.target.value)} options={[
+          { value: "week", label: "Week" }, { value: "month", label: "Month" }, { value: "year", label: "Year" },
+        ]} />
+        <nav className="page-header__actions" aria-label="Calendar navigation">
+          <Button variant="secondary" iconOnly icon="chevron-left" aria-label="Previous period" onClick={() => navigate(-1)} />
+          <Button variant="secondary" onClick={() => setDate(toISO(new Date()))}>{view === "year" ? "This Year" : view === "month" ? "This Month" : "This Week"}</Button>
+          <Button variant="secondary" iconOnly icon="chevron-right" aria-label="Next period" onClick={() => navigate(1)} />
+        </nav>
+        <h2 className="heading" aria-live="polite">{periodLabel}</h2>
       </div>
-    </>
-  );
+      {view === "week" && <WeekGrid weekStart={date} sessions={calendarLessons.filter((lesson) => lesson.status !== "cancelled")}
+        startHour={Math.min(7, ...visible.map((lesson) => Number(lesson.start.slice(0, 2))))} endHour={Math.max(21, ...visible.map((lesson) => Math.ceil(Number(lesson.end?.slice(0, 2) ?? 0) + Number(lesson.end?.slice(3) ?? 0) / 60)))} onSelect={select}
+        onSlotClick={(slotDate, time) => setEditor({ mode: "create", date: slotDate, time })} />}
+      {view === "month" && <MonthGrid year={anchor.getFullYear()} month={anchor.getMonth()} sessions={visible}
+        selectedDate={date} onSelectDay={(day) => { setDate(day); setView("week"); }} />}
+      {view === "year" && <div className="pw-tablewrap__scroll" role="group" aria-label="Year schedule">
+        <table className="pw-table" role="presentation"><tbody>
+          {Array.from({ length: 3 }, (_, row) => <tr key={row}>
+            {Array.from({ length: 4 }, (_, column) => {
+              const month = row * 4 + column;
+              return <td key={month}><MiniMonth fluid
+                view={new Date(anchor.getFullYear(), month, 1)} monthOnly value={date}
+                onPick={(day) => { setDate(day); setView("month"); }} /></td>;
+            })}
+          </tr>)}
+        </tbody></table>
+      </div>}
+    </div></Card>
+    <Card as="section" aria-label="Lesson agenda" padding="md"><div className="pw-radios">
+      <div className="pw-table__session">
+        <TextField label="Search lessons" type="search" icon="search" placeholder="Class or student name"
+          value={search} onChange={(event) => { setSearch(event.target.value); setAgendaPage(1); }} />
+        <Select label="Filter by class" value={classId} onChange={(event) => { setClassId(event.target.value); setAgendaPage(1); }} options={[
+          { value: "all", label: "All classes" }, ...CLASSES.map((item) => ({ value: item.id, label: item.name })),
+        ]} />
+        <Select label="Filter by status" value={status} onChange={(event) => { setStatus(event.target.value); setAgendaPage(1); }} options={[
+          { value: "all", label: "All statuses" }, { value: "scheduled", label: "Scheduled" },
+          { value: "makeup", label: "Make-up" }, { value: "cancelled", label: "Cancelled" },
+          { value: "pending", label: "Pending" },
+        ]} />
+        <DatePicker label="Start date" placeholder="Any start date" value={startDate} max={endDate || undefined} onChange={(value) => { setStartDate(value); setAgendaPage(1); }} />
+        <DatePicker label="End date" placeholder="Any end date" value={endDate} min={startDate || undefined} onChange={(value) => { setEndDate(value); setAgendaPage(1); }} />
+        {hasAgendaFilters && <div className="pw-field">
+          <span className="pw-label" aria-hidden="true">&nbsp;</span>
+          <Button variant="secondary" size="md" onClick={() => {
+            setSearch(""); setClassId("all"); setStatus("all"); setStartDate(""); setEndDate(""); setAgendaPage(1);
+          }}>Clear filters</Button>
+        </div>}
+      </div>
+      <p className="page-header__desc" role="status">Showing {shownAgenda.length ? agendaOffset + 1 : 0}–{agendaOffset + shownAgenda.length} of {agenda.length} lessons</p>
+      <Table caption="Lesson agenda" rowKey="id" rows={shownAgenda}
+        empty={<EmptyState title={hasAgendaFilters ? "No matching lessons" : "No lessons yet"}
+          body={hasAgendaFilters ? "Try another search or clear the filters." : "Schedule a lesson to get started."} />}
+
+        columns={[
+          { key: "date", header: "Date", render: (lesson) => formatDMY(parseISO(lesson.date)) },
+          { key: "time", header: "Time", render: (lesson) => `${lesson.start}–${lesson.end}` },
+          { key: "student", header: "Class / student", strong: true },
+          { key: "attendance", header: "Attendance", render: (lesson) => attendanceSummary(lesson) ?? "—" },
+          { key: "status", header: "Status", render: (lesson) => <StatusBadge status={lesson.status ?? "scheduled"} /> },
+        ]}
+        rowActions={(lesson) => <Button variant="ghost" size="sm" aria-label={`Manage ${lesson.student} on ${lesson.date}`} onClick={() => select(lesson)}>Manage lesson</Button>} />
+      <div className="pw-table__empty">
+        <Pagination aria-label="Lesson pages" page={currentAgendaPage} pageCount={agendaPageCount} onChange={setAgendaPage} />
+      </div>
+    </div></Card>
+    </div>
+    {selected && !editor && !cancelling && <LessonDetails key={selected.id} lesson={selected}
+      original={lessons.find((lesson) => lesson.id === selected.originalId)}
+      onClose={() => setSelectedId(undefined)}
+      onReschedule={() => { setEditor({ mode: "reschedule", original: selected, date: selected.date }); setSelectedId(undefined); }}
+      onCancel={() => setCancelling(true)}
+      onMakeup={() => { setEditor({ mode: "makeup", original: selected, date: selected.date }); setSelectedId(undefined); }}
+      onAttendanceSave={(attendance) => {
+        setLessons((current) => current.map((lesson) => lesson.id === selected.id ? {
+          ...lesson,
+          absentStudents: Object.keys(attendance).filter((student) => attendance[student] === "absent"),
+          presentStudents: Object.keys(attendance).filter((student) => attendance[student] === "present"),
+          history: [...lesson.history, "Student attendance updated."],
+        } : lesson));
+        notify("Attendance updated.");
+      }} />}
+    {selected && !editor && cancelling && <Dialog open size="md" title="Cancel lessons"
+      description={`${selected.student} · ${formatDMY(parseISO(selected.date))} · ${selected.start}–${selected.end}`}
+      onClose={() => { setSelectedId(undefined); setCancelling(false); }}
+      footer={<>
+        <Button variant="secondary" onClick={() => setCancelling(false)}>Keep lessons</Button>
+        <Button variant="danger-solid" onClick={cancelLessons}>Confirm cancellation</Button>
+      </>}>
+      {selected.seriesId && <RadioGroup legend="Cancel" value={cancelScope} onChange={setCancelScope} options={[
+        { value: "one", label: "This lesson only" }, { value: "future", label: "This and following lessons" },
+      ]} />}
+      <TextField label="Cancellation reason (optional)" multiline value={reason} onChange={(event) => setReason(event.target.value)} />
+      <Card tone="sunken" padding="sm" className="pw-radios" role="status">
+        <p><strong>{affected.length} {affected.length === 1 ? "lesson will" : "lessons will"} be cancelled</strong></p>
+        <p>Lessons stay in the calendar history. Cancelled lessons create no new tuition charge or prepaid session deduction.</p>
+      </Card>
+      <Table caption="Lessons to cancel" rowKey="id" rows={affected} columns={[
+        { key: "date", header: "Date", render: (lesson) => formatDMY(parseISO(lesson.date)) },
+        { key: "time", header: "Time", render: (lesson) => `${lesson.start}–${lesson.end}` },
+      ]} />
+    </Dialog>}
+    {editor && <ScheduleEditor {...editor} lessons={lessons} onClose={() => setEditor(undefined)} onSave={save} />}
+    <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
+  </>;
 }

@@ -92,10 +92,10 @@ export function MonthGrid({
                 const status = session.status ?? "scheduled";
                 const icon = CHIP_ICON[status];
                 return (
-                  <span key={session.id} className={cx("pw-mchip", `pw-mchip--${status}`)}>
+                  <span key={session.id} className={cx("pw-mchip", `pw-mchip--${status}`, session.hasAbsences && "pw-mchip--has-absences")}>
                     {icon && <Icon name={icon} size={12} />}
                     <span className="pw-mchip__t pw-num">{session.start}</span>
-                    <span className="pw-mchip__n">{session.student}</span>
+                    <span className="pw-mchip__n">{session.student}{session.note ? ` · ${session.note}` : ""}</span>
                   </span>
                 );
               })}

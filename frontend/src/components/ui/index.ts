@@ -13,6 +13,7 @@ export { FileRow } from "./file-row";
 export { FileUpload } from "./file-upload";
 export { Icon, type IconName } from "./icon";
 export { Menu, type MenuItem } from "./menu";
+export { MiniMonth } from "./mini-month";
 export { MonthGrid } from "./month-grid";
 export { Pagination } from "./pagination";
 export { RadioGroup } from "./radio-group";

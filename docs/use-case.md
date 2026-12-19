@@ -327,7 +327,7 @@ The tutor reviews the calculated tuition, may adjust the amount with a descripti
 - **Basic flow:**
   1. Open a lesson and choose Reschedule, Cancel, or Schedule make-up.
   2. For rescheduling, choose the affected occurrences and new times.
-  3. For a make-up, select the student's absence and enter a new time linked to that student and original lesson.
+  3. For a make-up, select one or more students with recorded absences in the original lesson and enter one shared make-up time linked to those students and that lesson.
   4. Review the change and check conflicts for new or moved times.
   5. Confirm and update the calendars while retaining history.
   6. Notify affected students through UC24.
@@ -337,16 +337,16 @@ The tutor reviews the calculated tuition, may adjust the amount with a descripti
   - Leaving before confirmation discards the change.
 - **Postconditions:** The confirmed action is saved and visible to authorized users. A rejected or canceled action preserves the existing records.
 - **Business rules:**
-  - A make-up contains only the selected student.
+  - A make-up contains only the selected students with recorded absences from the same original lesson. Each absence can have at most one active make-up. A cancelled make-up releases those absences for rescheduling.
   - Canceled lessons create no new tuition record or session deduction.
-  - The tutor confirms whether a make-up is included or charged separately. Included make-ups consume no additional prepaid session.
+  - The tutor confirms whether a make-up is included or charged separately. For a shared make-up, an additional fee is entered per student and the total is reviewed before confirmation. Included make-ups consume no additional prepaid session for any selected student.
   - The tutor can correct a tuition record in UC10 if a schedule change affects the recorded amount.
 
 ### Developer self-tests
 
 - **AC-08.01** - Reschedule one occurrence and verify the other dates.
 - **AC-08.02** - Cancel and verify no new session charge.
-- **AC-08.03** - Create a make-up linked to one student and original absence.
+- **AC-08.03** - Create single-student and shared make-ups linked to the selected original absences; reject empty, ineligible, or already scheduled selections.
 - **AC-08.04** - Verify only affected accounts receive notifications.
 
 ## UC09 - Record or correct attendance
