@@ -5,6 +5,7 @@ export function useOutsideClick(
   ref: RefObject<HTMLElement | null>,
   active: boolean,
   onOutside: () => void,
+  insideRef?: RefObject<HTMLElement | null>,
 ) {
   const callbackRef = useRef(onOutside);
 
@@ -16,12 +17,12 @@ export function useOutsideClick(
     if (!active) return undefined;
 
     function handleMouseDown(event: MouseEvent) {
-      if (ref.current && !ref.current.contains(event.target as Node)) {
+      if (ref.current && !ref.current.contains(event.target as Node) && !insideRef?.current?.contains(event.target as Node)) {
         callbackRef.current();
       }
     }
 
     document.addEventListener("mousedown", handleMouseDown);
     return () => document.removeEventListener("mousedown", handleMouseDown);
-  }, [ref, active]);
+  }, [ref, active, insideRef]);
 }
