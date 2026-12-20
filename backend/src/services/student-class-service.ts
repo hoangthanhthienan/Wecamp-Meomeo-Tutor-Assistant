@@ -1,6 +1,7 @@
 import { ClassStatus, ClassType, type Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 import { ClassError } from "./class-service.js";
+import { isPublicCode } from "./public-code.js";
 
 type Db = Prisma.TransactionClient;
 
@@ -115,7 +116,7 @@ export async function listStudentClasses(userId: string) {
 
 export async function findClassByPublicCode(userId: string, rawCode: string) {
   const code = rawCode.trim();
-  if (!code || code.length > 64) return null;
+  if (!isPublicCode(code)) return null;
   const cls = await prisma.class.findFirst({
     where: { publicCode: { equals: code, mode: "insensitive" }, status: ClassStatus.PUBLISHED, selfEnrollmentEnabled: true },
     include: classInclude,

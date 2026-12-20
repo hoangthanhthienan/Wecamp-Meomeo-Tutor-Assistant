@@ -12,6 +12,7 @@ import { Menu } from "../../components/ui/menu";
 import { Select } from "../../components/ui/select";
 import { Switch } from "../../components/ui/switch";
 import { TextField } from "../../components/ui/text-field";
+import { ClassCodeDialog } from "../../features/classes/class-code-dialog";
 import { formatVND } from "../../lib/format";
 import { getPublicUrl, uploadFile, getAcceptString, getMaxSizeMB } from "../../services/storage-service";
 import {
@@ -91,6 +92,7 @@ export function ClassesPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassItem | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ClassItem | null>(null);
+  const [codeClassId, setCodeClassId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -298,9 +300,15 @@ export function ClassesPage() {
   const showCapacity = form.classType !== "FIXED_PRIVATE" && form.classType !== "FLEXIBLE_PRIVATE";
   const showTotalSessions = form.classType === "COURSE";
 
+  const codeClass = classes.find((c) => c.id === codeClassId);
+  const canHaveCode = (cls: ClassItem) => cls.status === "DRAFT" || cls.status === "PUBLISHED";
+
   function cardMenu(cls: ClassItem) {
     const items = [
       { label: "Edit", icon: "edit" as const, onSelect: () => openEdit(cls), disabled: cls.status === "ARCHIVED" },
+      ...(canHaveCode(cls)
+        ? [{ label: "Class code", icon: "link" as const, onSelect: () => setCodeClassId(cls.id) }]
+        : []),
       ...(cls.status === "DRAFT"
         ? [{ label: "Publish", icon: "check-circle" as const, onSelect: () => handlePublish(cls) }]
         : []),
@@ -418,12 +426,24 @@ export function ClassesPage() {
                       {cls.enrollmentCount} / {capacity}
                     </span>
                   </div>
-                  {cls.selfEnrollmentEnabled && (
-                    <span className="class-card__enroll-tag">
-                      <Icon name="link" size={12} />
-                      Open
-                    </span>
-                  )}
+                  {cls.selfEnrollmentEnabled &&
+                    (canHaveCode(cls) ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon="link"
+                        className="class-card__code"
+                        aria-label={`Class code for ${cls.name}${cls.publicCode ? `: ${cls.publicCode}` : ""}`}
+                        onClick={() => setCodeClassId(cls.id)}
+                      >
+                        {cls.publicCode ? `Code: ${cls.publicCode}` : "Get code"}
+                      </Button>
+                    ) : (
+                      <span className="class-card__enroll-tag">
+                        <Icon name="link" size={12} />
+                        Open
+                      </span>
+                    ))}
                 </div>
               </Card>
             );
@@ -548,13 +568,26 @@ export function ClassesPage() {
           <div style={{ borderTop: "1px solid var(--line)", paddingTop: "var(--space-4)" }}>
             <Switch
               label="Allow self-enrollment"
-              hint="Students can join this class using a shared link."
+              hint="Students can join this class using its class code."
               checked={form.selfEnrollmentEnabled}
               onChange={(e) => setForm((p) => ({ ...p, selfEnrollmentEnabled: e.target.checked }))}
             />
           </div>
         </div>
       </Dialog>
+
+      {codeClass && (
+        <ClassCodeDialog
+          cls={codeClass}
+          onChange={(updated) =>
+            setClasses((current) =>
+              // These responses carry no enrollment count, so the known one is kept.
+              current.map((c) => (c.id === updated.id ? { ...updated, enrollmentCount: c.enrollmentCount } : c)),
+            )
+          }
+          onClose={() => setCodeClassId(null)}
+        />
+      )}
 
       <ConfirmDialog
         open={!!archiveTarget}

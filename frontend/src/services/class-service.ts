@@ -130,6 +130,12 @@ export async function updateClass(id: string, payload: UpdateClassPayload): Prom
   return apiRequest<ClassItem>(`/api/classes/${id}`, { method: "PATCH", headers, body: JSON.stringify(payload) });
 }
 
+/** Creates a class code, or replaces the current one (the old code stops working). */
+export async function generateClassCode(id: string): Promise<ClassItem> {
+  const headers = await authHeaders();
+  return apiRequest<ClassItem>(`/api/classes/${id}/public-code`, { method: "POST", headers });
+}
+
 export async function archiveClass(id: string): Promise<ClassItem> {
   const headers = await authHeaders();
   return apiRequest<ClassItem>(`/api/classes/${id}/archive`, { method: "POST", headers });

@@ -93,7 +93,12 @@ export function StudentClassesPage() {
 
   async function handleEnroll(classId: string) {
     const updated = await enrollInClass(classId);
-    setClasses((current) => current.map((c) => (c.id === updated.id ? updated : c)));
+    // A class found by code may belong to a new tutor, so it is not in the list yet.
+    setClasses((current) =>
+      current.some((c) => c.id === updated.id)
+        ? current.map((c) => (c.id === updated.id ? updated : c))
+        : [updated, ...current],
+    );
     setSelected(updated);
     setTab("enrolled");
     setToasts((current) => [
