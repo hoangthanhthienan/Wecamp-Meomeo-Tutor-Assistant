@@ -151,7 +151,7 @@ export function ClassesPage() {
       description: cls.description ?? "",
       classType: cls.classType,
       tuitionPolicy: cls.tuitionPolicy,
-      tuitionAmount: String(cls.tuitionAmount),
+      tuitionAmount: String(cls.pendingPrice?.amount ?? cls.tuitionAmount ?? ""),
       capacity: cls.capacity != null ? String(cls.capacity) : "",
       totalSessions: cls.totalSessions != null ? String(cls.totalSessions) : "",
       selfEnrollmentEnabled: cls.selfEnrollmentEnabled,
@@ -185,7 +185,9 @@ export function ClassesPage() {
     const errors: Record<string, string> = {};
     if (!form.name.trim()) errors.name = "Name is required.";
     const amount = Number(form.tuitionAmount);
-    if (!amount || amount <= 0) errors.tuitionAmount = "Enter a valid amount.";
+    const originalAmount = String(editingClass?.pendingPrice?.amount ?? editingClass?.tuitionAmount ?? "");
+    const priceChanged = !editingClass || form.tuitionAmount !== originalAmount;
+    if (priceChanged && (!Number.isSafeInteger(amount) || amount <= 0)) errors.tuitionAmount = "Enter a positive whole VND amount.";
     if (form.classType === "COURSE" && (!form.totalSessions || Number(form.totalSessions) <= 0)) {
       errors.totalSessions = "Required for a course.";
     }
@@ -193,6 +195,8 @@ export function ClassesPage() {
       setFormErrors(errors);
       return;
     }
+    const pending = editingClass?.pendingPrice;
+    if (priceChanged && pending && !window.confirm(`Replace the price scheduled for ${pending.effectiveFrom}?`)) return;
 
     setSaving(true);
     setFormErrors({});
@@ -204,7 +208,7 @@ export function ClassesPage() {
           subject: form.subject.trim() || null,
           description: form.description.trim() || null,
           coverImagePath: form.coverImagePath,
-          tuitionAmount: amount,
+          ...(priceChanged ? { tuitionAmount: amount, ...(pending ? { replacePendingPriceId: pending.id } : {}) } : {}),
           ...(isPrivateEdit ? {} : { capacity: form.capacity ? Number(form.capacity) : null }),
           selfEnrollmentEnabled: form.selfEnrollmentEnabled,
         });
@@ -410,7 +414,7 @@ export function ClassesPage() {
                   <div className="class-card__meta">
                     <span className="class-card__stat">
                       <Icon name="wallet" size={14} />
-                      {formatVND(cls.tuitionAmount)}
+                      {cls.tuitionAmount === null ? "Price not set" : formatVND(cls.tuitionAmount)}
                       <span className="class-card__policy">{TUITION_POLICY_SHORT[cls.tuitionPolicy]}</span>
                     </span>
                     <span className="class-card__stat">
@@ -524,6 +528,9 @@ export function ClassesPage() {
             error={formErrors.tuitionAmount}
             onChange={(e) => setForm((p) => ({ ...p, tuitionAmount: e.target.value }))}
             placeholder="e.g. 500000"
+            hint={editingClass?.pendingPrice
+              ? `Scheduled price effective ${editingClass.pendingPrice.effectiveFrom}.`
+              : editingClass ? (form.tuitionPolicy === "FIXED_MONTHLY" ? "A new price starts on the first day of next month." : "A new price starts tomorrow.") : undefined}
           />
           {showCapacity && (
             <TextField
