@@ -1,28 +1,29 @@
 import { Avatar, Banner, Button, Card, Dialog, Icon, StatusBadge, Table } from "../../components/ui";
 import { parseISO, toMinutes } from "../../lib/date";
 import { formatVND } from "../../lib/format";
-import { attendanceSummary, CLASSES, lessonStudents, type Lesson } from "./schedule-model";
+import { attendanceSummary, CLASSES, isPrivateLesson, lessonStudents, type Lesson, type SchedulingClass } from "./schedule-model";
 
 type Attendance = Record<string, "present" | "absent" | "pending">;
 type Props = {
   lesson: Lesson;
+  classes?: SchedulingClass[];
   original?: Lesson;
   onClose: () => void;
   onReschedule: () => void;
   onCancel: () => void;
   onMakeup: () => void;
 };
-export function LessonDetails({ lesson, original, onClose, onReschedule, onCancel, onMakeup }: Props) {
+export function LessonDetails({ lesson, original, classes = CLASSES, onClose, onReschedule, onCancel, onMakeup }: Props) {
   const students = lessonStudents(lesson);
   const recorded = Object.fromEntries(students.map((student) => [student,
     lesson.absentStudents.includes(student) ? "absent" : lesson.presentStudents?.includes(student) ? "present" : "pending",
   ])) as Attendance;
   const duration = toMinutes(lesson.end ?? lesson.start) - toMinutes(lesson.start);
-  const canManage = lesson.status === "scheduled" || lesson.status === "makeup";
-  return <Dialog open size="lg" title={CLASSES.find((item) => item.id === lesson.classId)?.name ?? lesson.student}
+  const canManage = !lesson.readOnly && !lesson.availability && (lesson.status === "scheduled" || lesson.status === "makeup");
+  return <Dialog open size="lg" title={classes.find((item) => item.id === lesson.classId)?.name ?? lesson.student}
     description="Lesson details" onClose={onClose} footer={<>
       <Button variant="secondary" onClick={onClose}>Close</Button>
-      {lesson.absentStudents.length > 0 && lesson.status !== "cancelled" && <Button icon="repeat" onClick={onMakeup}>Schedule make-up</Button>}
+      {!lesson.readOnly && isPrivateLesson(lesson) && lesson.absentStudents.length > 0 && lesson.status !== "cancelled" && <Button icon="repeat" onClick={onMakeup}>Schedule make-up</Button>}
     </>}>
     <div className="pw-table__session"><Icon name="calendar" /><span>{new Intl.DateTimeFormat("en-US", {
       weekday: "long", month: "long", day: "numeric", year: "numeric",

@@ -11,7 +11,8 @@
     "prisma:generate": "prisma generate --config prisma.config.ts",
     "db:migrate": "prisma migrate dev --config prisma.config.ts",
     "db:deploy": "prisma migrate deploy --config prisma.config.ts",
-    "test": "tsx --test \"src/tests/**/*.test.ts\""
+    "test": "tsx --test \"src/tests/**/*.test.ts\"",
+    "test:scheduling:db": "tsx src/tests/scheduling-db-smoke.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

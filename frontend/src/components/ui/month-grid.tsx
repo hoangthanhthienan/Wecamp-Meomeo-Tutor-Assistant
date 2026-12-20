@@ -18,6 +18,7 @@ const CHIP_ICON: Record<SessionStatus, IconName | null> = {
   pending: "clock",
   cancelled: "x",
   scheduled: null,
+  completed: "check",
 };
 
 type MonthGridProps = {
