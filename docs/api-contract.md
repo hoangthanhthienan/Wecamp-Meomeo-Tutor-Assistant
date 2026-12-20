@@ -46,6 +46,8 @@ Stable codes: `VALIDATION_ERROR`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `
 
 Implemented: `GET /api/me` accepts `Authorization: Bearer <Supabase access token>` and returns `{ profile: { id, fullName, role } }`. Roles are `TUTOR` or `STUDENT`, sourced from `app_users`. Authenticated `POST /api/me/profile` initializes an application profile after onboarding. Google users without an existing profile receive 422 on reads and go directly to role selection through the unified Continue with Google flow; no profile is created until onboarding completes. Missing/invalid tokens return 401, unconfirmed email returns 403, incomplete initial metadata returns 422, and provider/database failures return 503. Authentication errors currently return `{ error: string }`.
 
+All protected Express routes use the shared `authenticate(verifySessionUser, prisma.appUser)` middleware, followed by `requireRole(...)` where needed. `verifySessionUser` uses Supabase `getClaims()` to verify the JWT signature and standard claims, then checks that the token's `session_id` and `sub` match an active row in Supabase's `auth.sessions` and `auth.users`. This detects signed-out sessions. Do not use `supabase.auth.getUser()` in protected routes or trust decoded JWT claims without signature verification. The middleware then loads the application's authoritative profile and checks email verification; route handlers use that profile for role and ownership checks.
+
 Registration, email/password and Google sign-in, refresh and logout use the Supabase SDK directly. New Google users complete `/onboarding`; until then `/api/me` and protected business requests return 422. Onboarding saves metadata through Supabase, calls `POST /api/me/profile`, then retries `/api/me`. There are no Express `/auth/*` proxy endpoints. Both account types can register with full name, email and password; email confirmation is required before application access. Verified email registrations initialize their profile idempotently on the first verified request. See [Supabase Auth setup](supabase-auth.md).
 
 Future business endpoints must enforce authentication, database roles and resource ownership. Student accounts do not gain roster access until linked through a future invitation workflow. Parent access and invitations are outside this implementation.
@@ -86,6 +88,52 @@ type Student = {
 Creation requires `name` and `defaultRate`; nullable fields default to null, status to active. List search covers student name, parent name, and phone fields. Without a status filter, both active and archived profiles are returned.
 
 A portal user receives only their linked Student records. Deletion is allowed only without session, payment, invitation, or portal-access references; otherwise return `409 RECORD_IN_USE`. Use archive for a student who quits. Archiving preserves all history, prevents new sessions/bookings, and hides the student from the default attendance roster; existing records remain readable. Cancel future sessions separately. Changing the default rate affects newly created sessions only.
+
+### Student class browsing and self-enrollment
+
+Implemented. Student role only.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/student/classes` | Classes the student is enrolled in, plus published, self-enrollable classes of tutors they already study with. `publicCode` is returned only for enrolled classes. |
+| `GET /api/student/classes/by-code?code=` | Looks up a published, self-enrollable class by public code (case-insensitive). `404 NOT_FOUND` if none matches. |
+| `POST /api/student/classes/:id/enroll` | Immediate enrollment starting today. Returns `201` with the class. |
+
+Enrollment errors: `404 NOT_FOUND` (missing or not published), `403 SELF_ENROLLMENT_CLOSED`, `409 ALREADY_ENROLLED`, `409 CLASS_FULL`. The write is serialised per tutor and account, then per class. It reuses the Student profile the account is linked to under that tutor, or creates one with SELF access; it never matches by name.
+### Implemented: student profiles, enrollments and invitations
+
+These endpoints replace the planned `/students` shapes above where they differ (paths carry the `/api` prefix, and fields follow the database schema: `fullName`, `status` as `ACTIVE | ARCHIVED`). All errors use `{ error: { code, message, fields? } }`.
+
+**Tutor** (TUTOR role, scoped to the signed-in tutor's own records):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/students?status=` | List students. Each has `linked` (an account is connected). |
+| `POST /api/students` | Create. `fullName` required (2-100, with a letter); `phone`, `parentPhone` up to 30 and a Vietnamese number (`0` + 9 digits or `+84` + 9 digits; spaces, `.` and `-` allowed), **at least one of the two is required**; `email`, `parentEmail` valid, up to 254; `parentName` up to 100; `notes`. A `PATCH` that changes the phones must leave at least one. Errors come back per field. |
+| `GET /api/students/:id`, `PATCH /api/students/:id` | Read; edit fields or set `status` to archive or restore. |
+| `DELETE /api/students/:id` | `204`. `409 RECORD_IN_USE` if the student has any enrollment, invitation or linked account: archive instead. |
+| `GET /api/class-options` | Published classes the tutor can enroll students in. |
+| `GET /api/students/:id/enrollments` | Enrollments with `className`, `startsOn`, `endsOn` (`yyyy-mm-dd`, inclusive). |
+| `POST /api/students/:id/enrollments` | `{ classId, startsOn, endsOn? }`. |
+| `PATCH /api/enrollments/:id` | Change dates only. |
+| `GET /api/students/:id/invitation` | `{ linked, state, invitation }`; `state` is `none`, `pending`, `expired` or `correction-requested`. |
+| `POST /api/students/:id/invitations` | `{ recipientEmail }`. `201` with `{ token, recipientEmail, expiresAt, classNames }`. |
+
+Enrollment errors: `409 STUDENT_ARCHIVED`, `CLASS_NOT_OPEN` (class not published), `CLASS_FULL` (overlapping enrollments reach `capacity`; flexible private classes have no class-wide limit), `ENROLLMENT_OVERLAP` (same student and class on shared days), `NO_PRICING` (course or workshop class without a price term; the fee is frozen into `fixedFeeSnapshot`).
+
+Invitation rules: one link belongs to the student profile and covers every enrollment that has not ended. Creating a link requires an active student with at least one such enrollment and no linked account, and revokes earlier open links. The link is valid for 7 days. Only a SHA-256 hash of the token is stored, so the tutor cannot see an existing link again and must create a new one. Errors: `409 ALREADY_LINKED`, `NO_ACTIVE_ENROLLMENT`.
+
+**Student** (STUDENT role). Signing in never accepts an invitation:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/invitations/:token` | `{ state, invitation: { studentName, tutorName, classNames, expiresAt } }`. `state` is `valid`, `not-found`, `expired`, `revoked`, `accepted`, `already-linked`, `account-conflict`, `email-mismatch` or `correction-requested`. |
+| `POST /api/invitations/:token/accept` | Links the account to the profile (SELF `StudentAccess`), single use. Refusals use the state as the code, for example `409 EXPIRED`, `403 EMAIL_MISMATCH`, `409 ACCOUNT_CONFLICT`. |
+| `POST /api/invitations/:token/correction` | `{ note }` (1-500 characters). The tutor must send a new link. |
+
+The signed-in account's email must match the invited address (case-insensitive). Accepting is serialised with the same advisory lock the database uses for access links (tutor and account), so concurrent requests produce one link.
+
+Sending the link by email is not implemented; the frontend button is a placeholder.
 
 ## 4. Sessions and calendar
 

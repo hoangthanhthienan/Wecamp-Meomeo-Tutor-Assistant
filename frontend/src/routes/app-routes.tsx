@@ -10,6 +10,8 @@ import { AuthLayout } from "../layouts/auth-layout";
 import { StudentLayout } from "../layouts/student-layout";
 import { TutorLayout } from "../layouts/tutor-layout";
 import { SignInPage } from "../pages/auth/sign-in";
+import { LandingPage } from "../pages/landing/landing-page";
+import { AcceptInvitationPage } from "../pages/invite/accept-invitation";
 import { UiPlaygroundPage } from "../pages/playground/ui-playground";
 import { StatusPage } from "../pages/status-page";
 import { AttendancePage } from "../pages/tutor/attendance";
@@ -28,7 +30,7 @@ export function AppRoutes() {
   return (
     <Routes>
 
-      <Route index element={<ProtectedRoute />} />
+      <Route index element={<LandingPage />} />
 
       <Route element={<AuthLayout />}>
         <Route path="forgot-password" element={<EmailRequestPage />} />
@@ -38,6 +40,7 @@ export function AppRoutes() {
         <Route path="auth/callback" element={<OAuthCallbackPage />} />
         <Route path="onboarding" element={<OnboardingPage />} />
         <Route path="sign-in" element={<SignInPage />} />
+        <Route path="invite/:token" element={<AcceptInvitationPage />} />
         <Route path="register" element={<SignInPage register />} />
       </Route>
 

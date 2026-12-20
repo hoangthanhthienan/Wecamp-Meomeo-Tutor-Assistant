@@ -97,22 +97,11 @@ async function authHeaders(): Promise<HeadersInit> {
   };
 }
 
-// Share pending reads only. Session and filter are part of the key so different
-// accounts or lists never share a response. Settled results are not cached.
-const pendingClassLists = new Map<string, Promise<ClassItem[]>>();
-
 export async function fetchClasses(status?: ClassStatus): Promise<ClassItem[]> {
   const query = status ? `?status=${status}` : "";
   const headers = await authHeaders();
-  const key = JSON.stringify([new Headers(headers).get("Authorization"), query]);
-  const pending = pendingClassLists.get(key);
-  if (pending) return pending;
-
-  const request = apiRequest<{ items: ClassItem[] }>(`/api/classes${query}`, { headers })
-    .then((result) => result.items)
-    .finally(() => { pendingClassLists.delete(key); });
-  pendingClassLists.set(key, request);
-  return request;
+  const result = await apiRequest<{ items: ClassItem[] }>(`/api/classes${query}`, { headers });
+  return result.items;
 }
 
 export async function fetchClass(id: string): Promise<ClassItem> {

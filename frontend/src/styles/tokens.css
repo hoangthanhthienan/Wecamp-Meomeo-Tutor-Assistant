@@ -81,7 +81,7 @@
   --font-display: "Sour Gummy", "Arial Rounded MT Bold", system-ui, sans-serif;
   --text-display-xl: 900 64px/68px var(--font-display); /* Landing hero headline only. */
   --text-display: 900 44px/50px var(--font-display); /* Landing section headings. */
-  --text-editorial: italic 900 44px/50px var(--font-display); /* Landing only: the emphasised words or second line of a display heading, set in Sour Gummy Black italic ("Teach more. Chase less."). */
+  --text-editorial: 900 44px/50px var(--font-display); /* Landing only: the second line of a display heading. Same weight as the first line (headings never mix weights), and Sour Gummy is never italic. */
   --text-title: 700 28px/36px var(--font-sans); /* Page title in the app (one per page). */
   --text-heading: 700 20px/28px var(--font-sans); /* Card and section headings. */
   --text-subheading: 600 16px/24px var(--font-sans); /* Row titles, dialog subtitles, student names in lists. */
@@ -110,7 +110,6 @@
   line-height: 50px;
   font-weight: 900;
   letter-spacing: -0.5px;
-  font-style: italic;
 }
 .title {
   font-family: var(--font-sans);

@@ -1,0 +1,174 @@
+import { ClassStatus, ClassType, type Prisma } from "../generated/prisma/client.js";
+import { prisma } from "../config/prisma.js";
+import { ClassError } from "./class-service.js";
+
+type Db = Prisma.TransactionClient;
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+type ClassRow = Prisma.ClassGetPayload<{
+  include: { tutor: { select: { fullName: true } }; recurringSchedules: true };
+}>;
+
+const classInclude = {
+  tutor: { select: { fullName: true } },
+  recurringSchedules: { where: { isActive: true }, orderBy: { weekday: "asc" } },
+} satisfies Prisma.ClassInclude;
+
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function today(): Date {
+  return new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+}
+
+function clock(time: Date): string {
+  return time.toISOString().slice(11, 16);
+}
+
+export function summarizeSchedule(
+  classType: ClassType,
+  schedules: { weekday: number; startTime: Date; endTime: Date }[],
+): string {
+  if (classType === ClassType.FLEXIBLE_PRIVATE) return "Flexible · Book available slots";
+  if (schedules.length === 0) return "Schedule to be announced";
+  const first = schedules[0];
+  const sameTime = schedules.every(
+    (s) => clock(s.startTime) === clock(first.startTime) && clock(s.endTime) === clock(first.endTime),
+  );
+  const days = [...new Set(schedules.map((s) => WEEKDAYS[s.weekday - 1] ?? "?"))].join(" & ");
+  return sameTime
+    ? `${days} · ${clock(first.startTime)} – ${clock(first.endTime)}`
+    : schedules.map((s) => `${WEEKDAYS[s.weekday - 1] ?? "?"} ${clock(s.startTime)}–${clock(s.endTime)}`).join(", ");
+}
+
+/** An enrollment still occupies a place if it has not ended before today. */
+function activeEnrollmentWhere(day: Date): Prisma.EnrollmentWhereInput {
+  return { OR: [{ endsOn: null }, { endsOn: { gte: day } }] };
+}
+
+type MyEnrollment = { id: string; startsOn: Date; endsOn: Date | null } | null;
+
+export function serializeStudentClass(cls: ClassRow, enrollmentCount: number, mine: MyEnrollment) {
+  return {
+    id: cls.id,
+    name: cls.name,
+    subject: cls.subject,
+    description: cls.description,
+    coverImagePath: cls.coverImagePath,
+    classType: cls.classType,
+    tuitionPolicy: cls.tuitionPolicy,
+    tuitionAmount: Number(cls.tuitionAmount),
+    capacity: cls.capacity,
+    totalSessions: cls.plannedSessionCount,
+    enrollmentCount,
+    selfEnrollmentEnabled: cls.selfEnrollmentEnabled,
+    // The code is only shown to people who already have it or are enrolled.
+    publicCode: mine ? cls.publicCode : null,
+    tutorName: cls.tutor.fullName,
+    scheduleSummary: summarizeSchedule(cls.classType, cls.recurringSchedules),
+    enrollment: mine
+      ? { id: mine.id, startsOn: isoDate(mine.startsOn), endsOn: mine.endsOn ? isoDate(mine.endsOn) : null }
+      : null,
+  };
+}
+
+async function countActive(db: Db, classId: string): Promise<number> {
+  return db.enrollment.count({ where: { classId, ...activeEnrollmentWhere(today()) } });
+}
+
+/**
+ * Classes the student is enrolled in, plus open classes of the tutors they already study with.
+ * Everyone else reaches a class through its public code.
+ */
+export async function listStudentClasses(userId: string) {
+  const classes = await prisma.class.findMany({
+    where: {
+      OR: [
+        { enrollments: { some: { student: { access: { some: { userId } } } } } },
+        {
+          tutor: { students: { some: { access: { some: { userId } } } } },
+          status: ClassStatus.PUBLISHED,
+          selfEnrollmentEnabled: true,
+        },
+      ],
+    },
+    include: {
+      ...classInclude,
+      enrollments: {
+        where: { student: { access: { some: { userId } } } },
+        orderBy: [{ endsOn: { sort: "desc", nulls: "first" } }, { startsOn: "desc" }],
+        select: { id: true, startsOn: true, endsOn: true },
+      },
+      _count: { select: { enrollments: { where: activeEnrollmentWhere(today()) } } },
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+  return classes.map((c) => serializeStudentClass(c, c._count.enrollments, c.enrollments[0] ?? null));
+}
+
+export async function findClassByPublicCode(userId: string, rawCode: string) {
+  const code = rawCode.trim();
+  if (!code || code.length > 64) return null;
+  const cls = await prisma.class.findFirst({
+    where: { publicCode: { equals: code, mode: "insensitive" }, status: ClassStatus.PUBLISHED, selfEnrollmentEnabled: true },
+    include: classInclude,
+  });
+  if (!cls) return null;
+  const mine = await prisma.enrollment.findFirst({
+    where: { classId: cls.id, student: { access: { some: { userId } } } },
+    orderBy: { startsOn: "desc" },
+  });
+  return serializeStudentClass(cls, await countActive(prisma, cls.id), mine);
+}
+
+/**
+ * Immediate enrollment. Serialised per tutor and student account, then per class, so two
+ * requests cannot take the last place or create two profiles for the same account.
+ */
+export async function enrollInClass(userId: string, fullName: string, classId: string) {
+  return prisma.$transaction(async (tx) => {
+    const target = await tx.class.findUnique({ where: { id: classId }, select: { tutorId: true } });
+    if (!target) throw new ClassError(404, "NOT_FOUND", "Class not found.");
+
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${target.tutorId}:${userId}`}, 0))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${classId}, 1))`;
+
+    const cls = await tx.class.findUnique({ where: { id: classId }, include: classInclude });
+    if (!cls || cls.status !== ClassStatus.PUBLISHED) {
+      throw new ClassError(404, "NOT_FOUND", "Class not found.");
+    }
+    if (!cls.selfEnrollmentEnabled) {
+      throw new ClassError(403, "SELF_ENROLLMENT_CLOSED", "Self-enrollment is not open for this class.");
+    }
+
+    const day = today();
+    const access = await tx.studentAccess.findFirst({
+      where: { userId, student: { tutorId: cls.tutorId } },
+      select: { studentId: true },
+    });
+    if (access) {
+      const duplicate = await tx.enrollment.findFirst({
+        where: { classId, studentId: access.studentId, ...activeEnrollmentWhere(day) },
+      });
+      if (duplicate) throw new ClassError(409, "ALREADY_ENROLLED", "You are already enrolled in this class.");
+    }
+
+    const taken = await countActive(tx, classId);
+    if (cls.capacity != null && taken >= cls.capacity) {
+      throw new ClassError(409, "CLASS_FULL", "This class is full and cannot accept new enrollments.");
+    }
+
+    // Reuse the profile this account is linked to under the tutor; never match by name.
+    let studentId = access?.studentId;
+    if (!studentId) {
+      const student = await tx.student.create({ data: { tutorId: cls.tutorId, fullName } });
+      await tx.studentAccess.create({ data: { userId, studentId: student.id, accessType: "SELF" } });
+      studentId = student.id;
+    }
+
+    const enrollment = await tx.enrollment.create({ data: { classId, studentId, startsOn: day } });
+    return serializeStudentClass(cls, taken + 1, enrollment);
+  });
+}

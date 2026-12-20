@@ -5,9 +5,9 @@ import { AccessError, ensureProfile, type Profile, type ProfileStore, type Role 
 declare global {
   // Express exposes response locals through this global interface.
   // eslint-disable-next-line @typescript-eslint/no-namespace
-  namespace Express { interface Locals { profile?: Profile } }
+  namespace Express { interface Locals { profile?: Profile; email?: string } }
 }
-export function authenticate(verifyUser: (token: string) => Promise<{ data: { user: User | null }; error: unknown }>, store: ProfileStore, initialize = false): RequestHandler {
+export function authenticate(verifyUser: (token: string) => Promise<{ data: { user: User | null; profile?: Profile | null }; error: unknown }>, store: ProfileStore, initialize = false): RequestHandler {
   return async (req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     const match = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? "");
@@ -21,7 +21,9 @@ export function authenticate(verifyUser: (token: string) => Promise<{ data: { us
         res.status(401).json({ error: "Your session is invalid or expired." }); return;
       }
       if (!data.user) { res.status(401).json({ error: "Your session is invalid or expired." }); return; }
-      res.locals.profile = await ensureProfile(data.user, store, initialize);
+      res.locals.profile = await ensureProfile(data.user, store, initialize, data.profile);
+      // ensureProfile has already required a confirmed address.
+      res.locals.email = data.user.email;
     } catch (error) {
       if (error instanceof AccessError) { res.status(error.status).json({ error: error.message }); return; }
       console.error("Authentication/profile lookup failed.");

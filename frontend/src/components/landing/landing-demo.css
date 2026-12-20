@@ -1,0 +1,712 @@
+/* Product tour (#demo): a stack of folders. The app window inside keeps the app's monochrome look. */
+
+.landing-demo__hint {
+  color: var(--ink-muted);
+  font: 500 16px/24px var(--font-sans);
+}
+
+.landing-folders {
+  --tab-w: min(340px, 62%);
+  --tab-h: 56px;
+  /* Taller than the tab, so each folder's body tucks under the next one and no page shows between. */
+  --overlap: calc(var(--tab-h) + 24px);
+  display: grid;
+}
+
+.landing-folder {
+  --folder: var(--pop-yellow);
+  position: relative;
+  display: grid;
+}
+
+.landing-folder + .landing-folder {
+  margin-top: calc(-1 * var(--overlap));
+}
+
+.landing-folder--schedule { --folder: var(--pop-yellow); }
+.landing-folder--attendance { --folder: var(--pop-green); }
+.landing-folder--fees { --folder: var(--accent); }
+.landing-folder--student { --folder: var(--pop-peach); }
+
+/* Paper grain, drawn with dots so it costs no image. */
+.landing-folder__tab,
+.landing-folder__panel {
+  background:
+    radial-gradient(rgb(42 27 24 / 0.06) 1px, transparent 1.4px) 0 0 / 12px 12px,
+    var(--folder);
+}
+
+.landing-folder__head {
+  display: flex;
+  margin: 0;
+}
+
+.landing-folder__tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: var(--tab-w);
+  height: var(--tab-h);
+  margin-left: calc(var(--i) * (100% - var(--tab-w)) / 3);
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  color: var(--on-accent);
+  font: 900 clamp(17px, 2vw, 21px)/1 var(--font-display);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The curved shoulders where the tab meets the folder. */
+.landing-folder__tab::before,
+.landing-folder__tab::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+}
+
+.landing-folder__tab::before {
+  left: -20px;
+  background: radial-gradient(circle at 0 0, transparent 19.5px, var(--folder) 20px);
+}
+
+.landing-folder__tab::after {
+  right: -20px;
+  background: radial-gradient(circle at 100% 0, transparent 19.5px, var(--folder) 20px);
+}
+
+.landing-folder:first-child .landing-folder__tab::before,
+.landing-folder:last-child .landing-folder__tab::after {
+  display: none;
+}
+
+.landing-folder__tab:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+
+.landing-folder__num {
+  opacity: 0.55;
+  font: 800 14px/1 var(--font-sans);
+}
+
+.landing-folder__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.landing-folder__tab svg {
+  flex: none;
+  transition: transform 0.3s ease-out;
+}
+
+.landing-folder.is-open .landing-folder__tab svg {
+  transform: rotate(180deg);
+}
+
+.landing-folder__panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  padding: 0 var(--space-6) var(--overlap);
+  border-radius: 24px;
+  color: var(--on-accent);
+  transition: grid-template-rows 0.5s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+
+.landing-folder:first-child .landing-folder__panel {
+  border-top-left-radius: 0;
+}
+
+.landing-folder:last-child .landing-folder__panel {
+  border-top-right-radius: 0;
+  padding-bottom: var(--space-10, 40px);
+}
+
+.landing-folder.is-open .landing-folder__panel {
+  grid-template-rows: 1fr;
+}
+
+.landing-folder__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.landing-folder__content {
+  display: grid;
+  gap: var(--space-6);
+  padding-top: var(--space-4);
+}
+
+.landing-folder__copy {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-4);
+}
+
+.landing-folder__copy p {
+  max-width: 36ch;
+  font: 600 17px/26px var(--font-sans);
+}
+
+.landing-folder__copy .pw-btn {
+  border-color: var(--on-accent);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+@media (min-width: 960px) {
+  .landing-folder__content {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+    gap: var(--space-8);
+    padding-top: var(--space-6);
+  }
+}
+
+@media (max-width: 639px) {
+  .landing-folders {
+    --tab-w: 78%;
+    --tab-h: 52px;
+  }
+
+  .landing-folder__panel {
+    padding-inline: var(--space-4);
+  }
+}
+
+/* Stage */
+
+.landing-demo__stage {
+  position: relative;
+  min-width: 0;
+  container: demo-stage / inline-size;
+  padding: var(--space-1) 0 var(--space-8);
+}
+
+.demo-window {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 15px/22px var(--font-sans);
+}
+
+.demo-window__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-sunken);
+}
+
+.demo-window__bar > span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.demo-window__bar p {
+  margin: 0 0 0 var(--space-3);
+  color: var(--ink-muted);
+  font: 600 12px/16px var(--font-sans);
+}
+
+.demo-window__body {
+  display: flex;
+  min-height: 440px;
+}
+
+/* Sidebar: the app's own .pw-nav styles, scaled to fit the window. */
+.demo-window .demo-window__side {
+  flex: none;
+  gap: var(--space-3);
+  width: 176px;
+  min-height: 0;
+  padding: var(--space-3) var(--space-2);
+}
+
+.demo-window__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+
+.demo-window__brandname {
+  font: 800 16px/22px var(--font-display);
+}
+
+.demo-window .pw-nav__item {
+  gap: var(--space-2);
+  height: 34px;
+  padding: 0 var(--space-2);
+  font-size: 13px;
+  line-height: 18px;
+  cursor: default;
+}
+
+.demo-window .pw-nav__item:hover {
+  background: transparent;
+}
+
+.demo-window .pw-nav__item.is-active {
+  background: var(--accent);
+}
+
+.demo-window .pw-nav__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-window .pw-nav__footer {
+  padding-top: var(--space-2);
+}
+
+.demo-window__main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Top bar, like .layout-header in the app. */
+.demo-window__top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.demo-window__crumb {
+  min-width: 0;
+  overflow: hidden;
+  font: 600 13px/18px var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-window__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+  font: 500 13px/18px var(--font-sans);
+}
+
+.demo-window__content {
+  position: relative;
+  flex: 1;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+/* Page header: the app's .page-header, scaled down. */
+.demo-window .demo-window__head {
+  align-items: center;
+  margin-bottom: var(--space-4);
+}
+
+.demo-window__head .title {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.demo-window__head .page-header__desc {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.demo-lesson {
+  margin: 0 0 var(--space-3);
+  font: 700 15px/22px var(--font-sans);
+}
+
+.demo-lesson span {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+/* Cursor and toast */
+
+.demo-cursor {
+  position: absolute;
+  z-index: 4;
+  margin: -4px 0 0 -4px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.2));
+  transition: left 0.8s cubic-bezier(0.5, 0, 0.2, 1), top 0.8s cubic-bezier(0.5, 0, 0.2, 1), scale 0.15s ease-out;
+}
+
+.demo-cursor.is-pressed {
+  scale: 0.82;
+}
+
+.demo-toast {
+  position: absolute;
+  z-index: 5;
+  right: var(--space-3);
+  bottom: 0;
+  width: min(320px, calc(100% - var(--space-6)));
+}
+
+.demo-toast .pw-toast {
+  width: 100%;
+}
+
+.demo-window .is-demo-pressed {
+  background: var(--accent);
+  color: var(--on-accent);
+  scale: 0.95;
+}
+
+/* Schedule */
+
+.demo-week {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.demo-week__col {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-height: 200px;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.demo-week__day {
+  margin: 0;
+  color: var(--ink-muted);
+  font: 700 12px/16px var(--font-sans);
+}
+
+.demo-week .pw-session {
+  width: 100%;
+  min-width: 0;
+  cursor: default;
+}
+
+/* The "New session" form that opens over the week */
+
+.demo-form {
+  position: absolute;
+  z-index: 2;
+  top: 64px;
+  right: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+  width: min(300px, calc(100% - var(--space-8)));
+  padding: var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.demo-form__title {
+  margin: 0;
+  font: 800 16px/24px var(--font-sans);
+}
+
+.demo-form__rows {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.demo-form__rows > div {
+  display: grid;
+  gap: 2px;
+}
+
+.demo-form__rows dt {
+  color: var(--ink-muted);
+  font: 600 12px/16px var(--font-sans);
+}
+
+.demo-form__rows dd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  font-weight: 600;
+}
+
+.demo-form__ok {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--success-soft);
+  color: var(--ink);
+  font: 600 14px/20px var(--font-sans);
+}
+
+.demo-form__ok svg {
+  flex: none;
+  color: var(--success);
+}
+
+.demo-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Attendance */
+
+.demo-roster {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-roster__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.demo-roster__name {
+  flex: 1 1 90px;
+  font-weight: 700;
+}
+
+.demo-roster__buttons {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+.demo-summary {
+  margin: var(--space-4) 0 0;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+/* Fees */
+
+.demo-fee {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.demo-fee__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-weight: 700;
+}
+
+.demo-fee__rows {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0;
+}
+
+.demo-fee__rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.demo-fee__rows dt {
+  color: var(--ink-muted);
+}
+
+.demo-fee__rows dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.demo-fee__total {
+  border-bottom: 0 !important;
+}
+
+.demo-fee__total dt {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.demo-fee__total dd {
+  transition: color 0.4s ease-out;
+}
+
+.demo-fee__total dd.is-zero {
+  color: var(--success);
+}
+
+/* Student */
+
+.demo-student {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.demo-next {
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.demo-next p {
+  margin: 0;
+}
+
+.demo-next__label {
+  color: var(--accent-strong);
+  font: 700 13px/18px var(--font-sans);
+}
+
+.demo-next__title {
+  font: 900 30px/38px var(--font-display);
+}
+
+.demo-next__time {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.demo-student__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-student__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+@media (max-width: 479px) {
+  .demo-week {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .demo-week__col:nth-child(4) {
+    display: none;
+  }
+}
+
+/* Narrow stage: icons only in the sidebar, then no sidebar at all. */
+@container demo-stage (max-width: 640px) {
+  .demo-window .demo-window__side {
+    width: 52px;
+  }
+
+  .demo-window__brandname,
+  .demo-window .pw-nav__label,
+  .demo-window__signout {
+    display: none;
+  }
+
+  .demo-window .pw-nav__item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .demo-window__brand {
+    justify-content: center;
+    padding-inline: 0;
+  }
+}
+
+@container demo-stage (max-width: 460px) {
+  .demo-window .demo-window__side {
+    display: none;
+  }
+
+  .demo-window__content {
+    padding: var(--space-3);
+  }
+
+  .demo-window .demo-window__head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .demo-pop {
+    animation: demo-pop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+  }
+
+  .demo-toast {
+    animation: demo-toast 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+  }
+
+  .demo-window {
+    animation: demo-window 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  @keyframes demo-pop {
+    from { opacity: 0; transform: scale(0.6); }
+  }
+
+  @keyframes demo-toast {
+    from { opacity: 0; transform: translateY(24px); }
+  }
+
+  @keyframes demo-window {
+    from { opacity: 0; transform: translateX(28px) scale(0.97); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Still fires transitionend, so a closed folder lets go of its demo. */
+  .landing-folder__panel {
+    transition-duration: 0.01s;
+  }
+}

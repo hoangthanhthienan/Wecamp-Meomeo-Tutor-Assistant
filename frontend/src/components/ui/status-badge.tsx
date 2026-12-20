@@ -14,7 +14,10 @@ export type StatusName =
   | "pending"
   | "approved"
   | "declined"
-  | "inactive";
+  | "inactive"
+  | "active"
+  | "upcoming"
+  | "ended";
 
 const STATUS: Record<
   StatusName,
@@ -33,6 +36,9 @@ const STATUS: Record<
   approved: { tone: "success", icon: "check-circle", en: "Approved", vi: "Đã duyệt" },
   declined: { tone: "danger", icon: "x-circle", en: "Declined", vi: "Từ chối" },
   inactive: { tone: "neutral", icon: "file", en: "Inactive", vi: "Ngừng học" },
+  active: { tone: "success", icon: "check-circle", en: "Active", vi: "Đang học" },
+  upcoming: { tone: "accent", icon: "clock", en: "Upcoming", vi: "Sắp học" },
+  ended: { tone: "neutral", icon: "x", en: "Ended", vi: "Đã kết thúc" },
 };
 
 type StatusBadgeProps = {
