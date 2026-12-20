@@ -64,23 +64,21 @@ it("requires delivery for consumption and reverses the same participant's deduct
 });
 it("never consumes another prepaid session for an included make-up", () => {
   const saved = set(lesson("included"), "Present");
-  expect(saved.roster[0].prepaid).toBe(true);
+  expect(saved.roster[0].prepaid).toBe(1);
   expect(saved.includedFor).toBe(lesson("original").roster[0].id);
   expect(consumes(saved, saved.roster[0])).toBe(false);
 });
 it("protects only linked absences and passes the original participant to scheduling", () => {
-  const l = lesson("workshop");
-  expect(l.roster.map((p) => handoff(l, p)?.participantId)).toEqual([
-    undefined,
-    undefined,
-    "workshop-2",
-    undefined,
-  ]);
+  const l = lesson("original");
+  const available = lesson("absence");
+  expect(handoff(available, available.roster[0])?.participantId).toBe("absence-0");
+  expect(handoff(l, l.roster[0])).toBeUndefined();
   const d = draftFor(l);
-  d.marks["workshop-1"] = "Present";
+  d.marks[l.roster[0].id] = "Present";
   expect(() => apply(l, d, now)).toThrow(/make-up/);
-  expect(set(l, "Absent").roster[1]).toEqual(l.roster[1]);
-  expect(l.roster[0].mark).toBe("Present");
+  expect(l.roster[0].mark).toBe("Absent");
+  const unrelated = lesson("workshop");
+  expect(set(unrelated, "Absent").roster[1]).toEqual(unrelated.roster[1]);
 });
 it("rejects stale simultaneous writes and preserves original history", async () => {
   const l = lesson("yesterday");
@@ -145,10 +143,11 @@ it("recovers a load failure and navigates dates", async () => {
     </MemoryRouter>,
   );
   await user.click(await screen.findByText("Retry"));
-  await user.click(await screen.findByLabelText("Next day"));
+  await user.selectOptions(await screen.findByLabelText("Class"), "club");
+  await user.click(screen.getByLabelText("Next period"));
   expect(screen.queryByText("Mark attendance")).toBeNull();
-  await user.click(screen.getByLabelText("Next day"));
-  await screen.findByText("No lessons on this date");
+  await user.click(screen.getByLabelText("Next period"));
+  await screen.findByText("No lessons this week");
 });
 
 it("retains saved attendance across filtered overview and detail navigation", async () => {
@@ -159,16 +158,13 @@ it("retains saved attendance across filtered overview and detail navigation", as
       <Attendance service={service} />
     </MemoryRouter>,
   );
-  await user.selectOptions(await screen.findByLabelText("Class"), "Conversation club");
-  await user.selectOptions(screen.getByLabelText("Lesson status"), "Completed");
-  await screen.findByText("No matching lessons");
-  await user.selectOptions(screen.getByLabelText("Lesson status"), "Scheduled");
-  await user.click(screen.getByRole("button", { name: /Mark attendance · Conversation/ }));
+  await user.selectOptions(await screen.findByLabelText("Class"), "club");
+  await user.click(screen.getByRole("button", { name: /Mark · Conversation/ }));
   await user.click(screen.getByText("Mark remaining students present"));
   await user.click(screen.getByText("Save attendance"));
   await screen.findByText(/remains scheduled/);
   await user.click(screen.getByRole("button", { name: "Attendance" }));
-  await screen.findByText("2 of 2 marked");
+  await screen.findByText("2 of 2");
   await user.click(screen.getByRole("button", { name: /Continue · Conversation/ }));
   expect(screen.getAllByRole("radio", { name: "Present", checked: true })).toHaveLength(2);
 });

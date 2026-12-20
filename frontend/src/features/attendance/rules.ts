@@ -1,3 +1,5 @@
+import type { TuitionPolicy } from "../../services/class-service";
+
 export const statuses = ["Pending", "Present", "Absent", "No-show"] as const;
 export type Mark = (typeof statuses)[number];
 export type Participant = {
@@ -10,7 +12,7 @@ export type Participant = {
   confirmed?: boolean;
   mark: Mark;
   linkedMakeUp?: string;
-  prepaid?: boolean;
+  prepaid?: number; // Sessions available to this participant, including any already used here.
 };
 export type Lesson = {
   id: string;
@@ -19,8 +21,7 @@ export type Lesson = {
   date: string;
   time: string;
   kind: "Fixed Group" | "Fixed Private" | "Flexible Private" | "Fixed Course" | "Workshop";
-  policy:
-    "Hourly" | "Per booked session" | "Per scheduled session" | "Per attended session" | "Fixed fee";
+  policy: TuitionPolicy;
   status: "Scheduled" | "Completed" | "Canceled";
   includedFor?: string;
   roster: Participant[];
@@ -38,30 +39,67 @@ export function eligible(l: Lesson, p: Participant) {
     ? p.confirmed === true
     : p.start <= l.date && (!p.end || l.date <= p.end);
 }
+export function upcoming(l: Lesson, now: Date) {
+  return new Date(l.date + "T" + l.time) > now;
+}
 export function readOnly(l: Lesson, now: Date) {
   if (l.status === "Canceled") return "Canceled lessons cannot be marked.";
-  if (new Date(l.date + "T" + l.time) > now) return "Attendance opens when the lesson starts.";
+  if (upcoming(l, now)) return "Attendance opens when the lesson starts.";
   if (!l.roster.length) return "No eligible students for this lesson.";
 }
+function privateLesson(l: Lesson) {
+  return l.kind === "Fixed Private" || l.kind === "Flexible Private";
+}
+
+export function supportsPrepaid(l: Lesson) {
+  if (!privateLesson(l)) return false;
+  return (
+    l.policy === "PER_SESSION" ||
+    l.policy === "HOURLY" ||
+    (l.kind === "Fixed Private"
+      ? l.policy === "PER_SCHEDULED_SESSION"
+      : l.policy === "PER_BOOKED_SESSION")
+  );
+}
+
 export function consumes(l: Lesson, p: Participant) {
   return (
-    l.kind === "Flexible Private" &&
-    !!p.prepaid &&
+    supportsPrepaid(l) &&
+    (p.prepaid ?? 0) > 0 &&
     !l.includedFor &&
     l.status === "Completed" &&
     p.mark === "Present"
   );
 }
-// Provisional post-paid policy labels, independent of UC12.
+// Mock per-lesson eligibility only. Fixed fees are assessed separately.
+export function billable(l: Lesson, p: Participant) {
+  if (l.status !== "Completed" || l.includedFor || p.mark === "Pending" || consumes(l, p)) return false;
+  switch (l.policy) {
+    case "FIXED_MONTHLY":
+    case "FIXED_COURSE_FEE":
+    case "ONE_TIME_WORKSHOP_FEE":
+      return false;
+    case "PER_ATTENDED_SESSION":
+      return p.mark === "Present";
+    case "PER_SESSION":
+      return p.mark === "Present" || p.mark === "No-show";
+    default:
+      return true;
+  }
+}
+
 export const noShowPolicy: Record<Lesson["policy"], string> = {
-  Hourly: "Billable if delivered",
-  "Per booked session": "Billable if delivered",
-  "Per scheduled session": "Billable if delivered",
-  "Per attended session": "No attendance charge",
-  "Fixed fee": "Fee unchanged",
+  PER_SESSION: "Billable if delivered",
+  HOURLY: "Billable if delivered",
+  PER_BOOKED_SESSION: "Billable if delivered",
+  PER_SCHEDULED_SESSION: "Billable if delivered",
+  PER_ATTENDED_SESSION: "No attendance charge",
+  FIXED_MONTHLY: "Fee unchanged",
+  FIXED_COURSE_FEE: "Fee unchanged",
+  ONE_TIME_WORKSHOP_FEE: "Fee unchanged",
 };
 export function handoff(l: Lesson, p: Participant) {
-  if (l.status !== "Completed" || p.mark !== "Absent" || p.linkedMakeUp) return;
+  if (!privateLesson(l) || l.status !== "Completed" || p.mark !== "Absent" || p.linkedMakeUp) return;
   return {
     lessonId: l.id,
     classId: l.classId,

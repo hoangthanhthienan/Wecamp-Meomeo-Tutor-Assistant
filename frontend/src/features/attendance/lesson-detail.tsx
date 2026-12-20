@@ -11,8 +11,11 @@ import {
   Dialog,
   SegmentedControl,
 } from "../../components/ui";
+import { TUITION_POLICY_LABELS } from "../../services/class-service";
 import { parseISO } from "../../lib/date";
 import {
+  billable,
+  supportsPrepaid,
   consumes,
   draftFor,
   handoff,
@@ -44,15 +47,17 @@ type Props = {
   service: AttendanceService;
   now: Date;
   back: () => void;
-  onSaved: (l: Lesson) => void;
+  onSaved: (lessons: Lesson[]) => void;
+  studentId?: string;
 };
-export function LessonDetail({ lesson: l, now, service, back, onSaved }: Props) {
+export function LessonDetail({ lesson: l, now, service, back, onSaved, studentId }: Props) {
   const reason = readOnly(l, now);
   const completed = l.status === "Completed";
   const heading = useRef<HTMLElement>(null);
+  const selectedRow = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    heading.current?.focus();
-  }, []);
+    (selectedRow.current ?? heading.current)?.focus();
+  }, [studentId]);
   const [editing, edit] = useState(() => !completed || drafts.has(l));
   const [draft, setDraft] = useState(() => drafts.get(l) ?? draftFor(l));
   const [success, notify] = useState("");
@@ -94,9 +99,10 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved }: Props) 
     saving(true);
     fail("");
     try {
-      const saved = await service.save(l, draft);
+      const lessons = await service.save(l, draft);
+      const saved = lessons.find((item) => item.id === l.id)!;
       drafts.delete(l);
-      onSaved(saved);
+      onSaved(lessons);
       setDraft(draftFor(saved));
       edit(false);
       heading.current?.focus();
@@ -143,7 +149,8 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved }: Props) 
         <Banner>Included make-up · No additional prepaid session will be used.</Banner>
       ) : (
         <small>
-          {l.policy} · No-show: {noShowPolicy[l.policy]}. No-show never uses a prepaid session.
+          {TUITION_POLICY_LABELS[l.policy]} · No-show: {noShowPolicy[l.policy]}. No-show never uses a
+          prepaid session.
         </small>
       )}
       {!!l.roster.length && (
@@ -170,7 +177,12 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved }: Props) 
             const mark = draft.marks[p.id];
             const link = handoff(l, p);
             return (
-              <div key={p.id} className="att-person att-pad">
+              <div
+                key={p.id}
+                className="att-person att-pad"
+                tabIndex={-1}
+                ref={studentId === p.studentId ? selectedRow : undefined}
+              >
                 <div className="att-name">
                   <Avatar name={p.name} />
                   <div>
@@ -180,7 +192,12 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved }: Props) 
                         This absence is linked to a make-up. Resolve that booking before changing it.
                       </small>
                     )}
-                    {p.prepaid && !l.includedFor && (
+                    {!editable &&
+                      completed &&
+                      !l.includedFor &&
+                      l.policy === "PER_SESSION" &&
+                      !consumes(l, p) && <small>{billable(l, p) ? "Billable" : "Not billable"}</small>}
+                    {supportsPrepaid(l) && (p.prepaid ?? 0) > 0 && !l.includedFor && (
                       <small>
                         {consumes(l, p) ? "One prepaid session used." : "No prepaid session used."}{" "}
                         {editable &&
@@ -271,6 +288,7 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved }: Props) 
           ) : (
             <Button
               onClick={() => {
+                selectedRow.current?.focus();
                 edit(true);
                 notify("");
               }}
