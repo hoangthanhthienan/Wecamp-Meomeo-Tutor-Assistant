@@ -1,8 +1,10 @@
 import type { User } from "@supabase/supabase-js";
+import type { Profile } from "./profile-service.js";
 
 type Claims = Record<string, unknown>;
 type VerifyClaims = (token: string) => Promise<{ data: { claims: Claims } | null; error: unknown }>;
-export type SessionUserLookup = (sessionId: string, userId: string) => Promise<User | null>;
+export type SessionIdentity = { user: User; profile: Profile | null };
+export type SessionUserLookup = (sessionId: string, userId: string) => Promise<SessionIdentity | User | null>;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // getClaims must verify the signature; decoding a JWT alone is never sufficient.
@@ -21,11 +23,16 @@ export function createSessionVerifier(verifyClaims: VerifyClaims, findSessionUse
       (claims.nbf !== undefined && (typeof claims.nbf !== "number" || !Number.isFinite(claims.nbf) || claims.nbf > now)) ||
       typeof claims.sub !== "string" || !uuid.test(claims.sub) ||
       typeof claims.session_id !== "string" || !uuid.test(claims.session_id)) {
-      return { data: { user: null }, error: new Error("Invalid access token.") };
+      return { data: { user: null, profile: null }, error: new Error("Invalid access token.") };
     }
 
     // Do not cache this lookup: deletion on sign-out must affect the next request.
-    const user = await findSessionUser(claims.session_id, claims.sub);
-    return { data: { user }, error: user ? null : new Error("Session is no longer active.") };
+    const identity = await findSessionUser(claims.session_id, claims.sub);
+    const user = identity && "user" in identity ? identity.user : identity;
+    const profile = identity && "user" in identity ? identity.profile : null;
+    return {
+      data: { user: user ?? null, profile },
+      error: identity ? null : new Error("Session is no longer active."),
+    };
   };
 }

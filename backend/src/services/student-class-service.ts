@@ -83,34 +83,29 @@ async function countActive(db: Db, classId: string): Promise<number> {
  * Everyone else reaches a class through its public code.
  */
 export async function listStudentClasses(userId: string) {
-  const access = await prisma.studentAccess.findMany({
-    where: { userId },
-    include: { student: { include: { enrollments: true } } },
-  });
-  const tutorIds = [...new Set(access.map((a) => a.student.tutorId))];
-  const mineByClass = new Map<string, NonNullable<MyEnrollment>>();
-  for (const a of access) {
-    for (const e of a.student.enrollments) {
-      const current = mineByClass.get(e.classId);
-      if (!current || (current.endsOn && (!e.endsOn || e.endsOn > current.endsOn))) mineByClass.set(e.classId, e);
-    }
-  }
-
   const classes = await prisma.class.findMany({
     where: {
       OR: [
-        { id: { in: [...mineByClass.keys()] } },
+        { enrollments: { some: { student: { access: { some: { userId } } } } } },
         {
-          tutorId: { in: tutorIds },
+          tutor: { students: { some: { access: { some: { userId } } } } },
           status: ClassStatus.PUBLISHED,
           selfEnrollmentEnabled: true,
         },
       ],
     },
-    include: { ...classInclude, _count: { select: { enrollments: { where: activeEnrollmentWhere(today()) } } } },
+    include: {
+      ...classInclude,
+      enrollments: {
+        where: { student: { access: { some: { userId } } } },
+        orderBy: [{ endsOn: { sort: "desc", nulls: "first" } }, { startsOn: "desc" }],
+        select: { id: true, startsOn: true, endsOn: true },
+      },
+      _count: { select: { enrollments: { where: activeEnrollmentWhere(today()) } } },
+    },
     orderBy: { updatedAt: "desc" },
   });
-  return classes.map((c) => serializeStudentClass(c, c._count.enrollments, mineByClass.get(c.id) ?? null));
+  return classes.map((c) => serializeStudentClass(c, c._count.enrollments, c.enrollments[0] ?? null));
 }
 
 export async function findClassByPublicCode(userId: string, rawCode: string) {

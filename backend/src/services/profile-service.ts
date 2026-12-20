@@ -9,11 +9,13 @@ export interface ProfileStore {
   findUnique(args: { where: { id: string } }): Promise<Profile | null>;
   upsert(args: { where: { id: string }; create: Profile; update: Record<string, never> }): Promise<Profile>;
 }
-export async function ensureProfile(user: User, store: ProfileStore, initialize = true): Promise<Profile> {
+export async function ensureProfile(user: User, store: ProfileStore, initialize = true, knownProfile?: Profile | null): Promise<Profile> {
   if (!user.email || !user.email_confirmed_at || user.is_anonymous) {
     throw new AccessError(403, "Verify your email before accessing the application.");
   }
-  const existing = await store.findUnique({ where: { id: user.id } });
+  const existing = knownProfile === undefined
+    ? await store.findUnique({ where: { id: user.id } })
+    : knownProfile;
   if (existing) return existing;
   // New Google users choose a role in onboarding before profile creation,
   // including when stale metadata exists from an abandoned attempt.
