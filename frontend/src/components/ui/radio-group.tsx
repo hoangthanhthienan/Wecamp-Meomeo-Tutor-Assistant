@@ -35,7 +35,9 @@ export function RadioGroup({
 
   return (
     <fieldset className={cx("pw-fieldset", className)}>
-      {legend && <legend className="pw-label">{legend}</legend>}
+      {legend && <legend className="pw-visually-hidden">{legend}</legend>}
+      <div className="pw-radios">
+      {legend && <span className="pw-label" aria-hidden="true">{legend}</span>}
       <div className={cx("pw-radios", inline && "pw-radios--inline")}>
         {options.map((option) => (
           <label
@@ -69,6 +71,7 @@ export function RadioGroup({
           <span>{error}</span>
         </p>
       )}
+      </div>
     </fieldset>
   );
 }

@@ -1,0 +1,136 @@
+import { apiRequest } from "./api";
+import { authClient } from "../lib/supabase";
+
+export type ClassType = "FIXED_GROUP" | "FIXED_PRIVATE" | "FLEXIBLE_PRIVATE" | "COURSE" | "WORKSHOP";
+export type TuitionPolicy = "FIXED_MONTHLY" | "PER_SCHEDULED_SESSION" | "PER_ATTENDED_SESSION" | "PER_SESSION" | "HOURLY" | "PER_BOOKED_SESSION" | "FIXED_COURSE_FEE" | "ONE_TIME_WORKSHOP_FEE";
+export type ClassStatus = "DRAFT" | "PUBLISHED" | "COMPLETED" | "ARCHIVED";
+
+export type ClassItem = {
+  id: string;
+  tutorId: string;
+  name: string;
+  subject: string | null;
+  description: string | null;
+  coverImagePath: string | null;
+  classType: ClassType;
+  tuitionPolicy: TuitionPolicy;
+  tuitionAmount: number;
+  capacity: number | null;
+  totalSessions: number | null;
+  selfEnrollmentEnabled: boolean;
+  publicCode: string | null;
+  enrollmentCount: number;
+  status: ClassStatus;
+  publishedAt: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateClassPayload = {
+  name: string;
+  subject?: string;
+  description?: string;
+  coverImagePath?: string | null;
+  classType: ClassType;
+  tuitionPolicy: TuitionPolicy;
+  tuitionAmount: number;
+  capacity?: number | null;
+  totalSessions?: number | null;
+  selfEnrollmentEnabled?: boolean;
+};
+
+export type UpdateClassPayload = {
+  name?: string;
+  subject?: string | null;
+  description?: string | null;
+  coverImagePath?: string | null;
+  tuitionAmount?: number;
+  capacity?: number | null;
+  selfEnrollmentEnabled?: boolean;
+  status?: ClassStatus;
+};
+
+export const CLASS_TYPE_LABELS: Record<ClassType, string> = {
+  FIXED_GROUP: "Fixed Group",
+  FIXED_PRIVATE: "Fixed Private",
+  FLEXIBLE_PRIVATE: "Flexible Private",
+  COURSE: "Fixed Course",
+  WORKSHOP: "Workshop",
+};
+
+export const TUITION_POLICY_LABELS: Record<TuitionPolicy, string> = {
+  FIXED_MONTHLY: "Fixed monthly",
+  PER_SCHEDULED_SESSION: "Per scheduled session",
+  PER_ATTENDED_SESSION: "Per attended session",
+  PER_SESSION: "Per session",
+  HOURLY: "Hourly",
+  PER_BOOKED_SESSION: "Per booked session",
+  FIXED_COURSE_FEE: "Fixed course fee",
+  ONE_TIME_WORKSHOP_FEE: "One-time fee",
+};
+
+export const TUITION_POLICY_SHORT: Record<TuitionPolicy, string> = {
+  FIXED_MONTHLY: "/ month",
+  PER_SCHEDULED_SESSION: "/ scheduled",
+  PER_ATTENDED_SESSION: "/ attended",
+  PER_SESSION: "/ session",
+  HOURLY: "/ hour",
+  PER_BOOKED_SESSION: "/ booked",
+  FIXED_COURSE_FEE: "/ course",
+  ONE_TIME_WORKSHOP_FEE: "One-time",
+};
+
+export const ALLOWED_POLICIES: Record<ClassType, TuitionPolicy[]> = {
+  FIXED_GROUP: ["FIXED_MONTHLY", "PER_SCHEDULED_SESSION", "PER_ATTENDED_SESSION"],
+  FIXED_PRIVATE: ["FIXED_MONTHLY", "PER_SCHEDULED_SESSION", "PER_SESSION", "HOURLY"],
+  FLEXIBLE_PRIVATE: ["PER_BOOKED_SESSION", "PER_SESSION", "HOURLY"],
+  COURSE: ["FIXED_COURSE_FEE", "PER_SCHEDULED_SESSION"],
+  WORKSHOP: ["ONE_TIME_WORKSHOP_FEE"],
+};
+
+async function authHeaders(): Promise<HeadersInit> {
+  const { data } = await authClient().auth.getSession();
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${data.session?.access_token}`,
+  };
+}
+
+// Share pending reads only. Session and filter are part of the key so different
+// accounts or lists never share a response. Settled results are not cached.
+const pendingClassLists = new Map<string, Promise<ClassItem[]>>();
+
+export async function fetchClasses(status?: ClassStatus): Promise<ClassItem[]> {
+  const query = status ? `?status=${status}` : "";
+  const headers = await authHeaders();
+  const key = JSON.stringify([new Headers(headers).get("Authorization"), query]);
+  const pending = pendingClassLists.get(key);
+  if (pending) return pending;
+
+  const request = apiRequest<{ items: ClassItem[] }>(`/api/classes${query}`, { headers })
+    .then((result) => result.items)
+    .finally(() => { pendingClassLists.delete(key); });
+  pendingClassLists.set(key, request);
+  return request;
+}
+
+export async function fetchClass(id: string): Promise<ClassItem> {
+  const headers = await authHeaders();
+  return apiRequest<ClassItem>(`/api/classes/${id}`, { headers });
+}
+
+export async function createClass(payload: CreateClassPayload): Promise<ClassItem> {
+  const headers = await authHeaders();
+  return apiRequest<ClassItem>("/api/classes", { method: "POST", headers, body: JSON.stringify(payload) });
+}
+
+export async function updateClass(id: string, payload: UpdateClassPayload): Promise<ClassItem> {
+  const headers = await authHeaders();
+  return apiRequest<ClassItem>(`/api/classes/${id}`, { method: "PATCH", headers, body: JSON.stringify(payload) });
+}
+
+export async function archiveClass(id: string): Promise<ClassItem> {
+  const headers = await authHeaders();
+  return apiRequest<ClassItem>(`/api/classes/${id}/archive`, { method: "POST", headers });
+}

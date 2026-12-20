@@ -1,0 +1,196 @@
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import type { Server } from "node:http";
+import type { User } from "@supabase/supabase-js";
+
+import { createFakePrisma } from "./fake-prisma.js";
+
+// Point every connection at nothing before the app loads its config, so a query the fake
+// does not cover fails here instead of reaching the shared database.
+process.env.DATABASE_URL = "postgresql://nobody:nothing@127.0.0.1:1/none";
+process.env.SUPABASE_URL = "http://127.0.0.1:1";
+process.env.SUPABASE_PUBLISHABLE_KEY = "test-key";
+process.env.PORT = "4000";
+process.env.CLIENT_ORIGIN = "http://localhost:5173";
+
+const TUTOR_ID = "11111111-1111-4111-8111-111111111111";
+const STUDENT_USER_ID = "22222222-2222-4222-8222-222222222222";
+const OTHER_USER_ID = "33333333-3333-4333-8333-333333333333";
+
+function user(id: string, email: string, fullName: string, role: "TUTOR" | "STUDENT"): User {
+  return {
+    id, email, aud: "authenticated", created_at: "2026-12-01", email_confirmed_at: "2026-12-01",
+    app_metadata: { provider: "email" }, user_metadata: { full_name: fullName, account_type: role },
+  };
+}
+
+// Access tokens the fake Supabase accepts, one per test account.
+const USERS: Record<string, User> = {
+  tutor: user(TUTOR_ID, "tutor@example.com", "Cô Lan", "TUTOR"),
+  student: user(STUDENT_USER_ID, "minhanh@example.com", "Minh Anh", "STUDENT"),
+  stranger: user(OTHER_USER_ID, "someone-else@example.com", "Người Lạ", "STUDENT"),
+};
+
+const isoDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+const tables: Record<string, Record<string, unknown>[]> = {
+  class: ["Toán 9", "English 7"].map((name, index) => ({
+    id: `aaaaaaaa-0000-4000-8000-00000000000${index + 1}`, tutorId: TUTOR_ID, name, subject: null,
+    description: null, coverImagePath: null, classType: "FIXED_GROUP", tuitionPolicy: "FIXED_MONTHLY",
+    tuitionAmount: 0n, capacity: null, selfEnrollmentEnabled: false, publicCode: null,
+    plannedSessionCount: null, status: "PUBLISHED", publishedAt: new Date(), completedAt: null,
+    archivedAt: null, createdAt: new Date(), updatedAt: new Date(),
+  })),
+};
+const [MATH, ENGLISH] = tables.class.map((row) => row.id as string);
+
+let server: Server;
+let base = "";
+
+before(async () => {
+  const { prisma } = await import("../../config/prisma.js");
+  const fake = createFakePrisma(tables);
+  for (const [key, value] of Object.entries(fake)) {
+    Object.defineProperty(prisma, key, { value, configurable: true, writable: true });
+  }
+  const { supabase } = await import("../../config/supabase.js");
+  (supabase.auth as unknown as { getUser: unknown }).getUser = async (token: string) => ({
+    data: { user: USERS[token] ?? null },
+    error: null,
+  });
+
+  // Loaded only now, so the routes pick up the fake database and auth.
+  const { app } = await import("../../app.js");
+  server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.on("listening", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  base = `http://127.0.0.1:${address.port}`;
+});
+
+after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+async function call(as: keyof typeof USERS, method: string, path: string, body?: unknown) {
+  const response = await fetch(base + path, {
+    method,
+    headers: { Authorization: `Bearer ${as}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await response.text();
+  return { status: response.status, body: text ? JSON.parse(text) : null };
+}
+
+async function newEnrolledStudent(fullName: string, email: string) {
+  const created = await call("tutor", "POST", "/api/students", { fullName, phone: "0901 234 567", email });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  for (const classId of [MATH, ENGLISH]) {
+    const enrolled = await call("tutor", "POST", `/api/students/${created.body.id}/enrollments`, {
+      classId, startsOn: isoDay(-10), endsOn: null,
+    });
+    assert.equal(enrolled.status, 201, JSON.stringify(enrolled.body));
+  }
+  return created.body as { id: string };
+}
+
+describe("tutor invites an enrolled student, who accepts", () => {
+  test("the API reports per-field errors the form can show", async () => {
+    const noPhone = await call("tutor", "POST", "/api/students", { fullName: "Minh Anh" });
+    assert.equal(noPhone.status, 400);
+    assert.equal(noPhone.body.error.code, "VALIDATION_ERROR");
+    assert.ok(noPhone.body.error.fields.phone);
+    assert.ok(noPhone.body.error.fields.parentPhone);
+
+    const badEmail = await call("tutor", "POST", "/api/students", { fullName: "Minh Anh", phone: "0901234567", email: "nope" });
+    assert.equal(badEmail.status, 400);
+    assert.ok(badEmail.body.error.fields.email);
+  });
+
+  test("only tutors manage students, and only students answer invitations", async () => {
+    assert.equal((await call("student", "GET", "/api/students")).status, 403);
+    assert.equal((await call("tutor", "GET", "/api/invitations/anything")).status, 403);
+    assert.equal((await fetch(`${base}/api/students`)).status, 401);
+  });
+
+  test("one invitation links the account to every class of the student", async () => {
+    const student = await newEnrolledStudent("Nguyễn Minh Anh", "minhanh@example.com");
+
+    const overlap = await call("tutor", "POST", `/api/students/${student.id}/enrollments`, {
+      classId: MATH, startsOn: isoDay(-5), endsOn: null,
+    });
+    assert.equal(overlap.status, 409);
+    assert.equal(overlap.body.error.code, "ENROLLMENT_OVERLAP");
+    assert.ok(overlap.body.error.fields.classId, "the dialog can show the overlap under the class field");
+
+    const invite = await call("tutor", "POST", `/api/students/${student.id}/invitations`, {
+      recipientEmail: "minhanh@example.com",
+    });
+    assert.equal(invite.status, 201, JSON.stringify(invite.body));
+    assert.deepEqual(invite.body.classNames.sort(), ["English 7", "Toán 9"]);
+    const token = invite.body.token as string;
+
+    assert.equal((await call("tutor", "GET", `/api/students/${student.id}/invitation`)).body.state, "pending");
+
+    // The wrong account sees that the link is not for them, and cannot take it.
+    assert.equal((await call("stranger", "GET", `/api/invitations/${token}`)).body.state, "email-mismatch");
+    assert.equal((await call("stranger", "POST", `/api/invitations/${token}/accept`)).status, 403);
+
+    const opened = await call("student", "GET", `/api/invitations/${token}`);
+    assert.equal(opened.status, 200);
+    assert.equal(opened.body.state, "valid");
+    assert.equal(opened.body.invitation.tutorName, "Cô Lan");
+    assert.equal(opened.body.invitation.studentName, "Nguyễn Minh Anh");
+
+    const accepted = await call("student", "POST", `/api/invitations/${token}/accept`);
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+    assert.equal(accepted.body.state, "accepted");
+    assert.deepEqual(accepted.body.invitation.classNames.sort(), ["English 7", "Toán 9"]);
+
+    // Single use, and the tutor now sees the profile as linked.
+    assert.equal((await call("student", "POST", `/api/invitations/${token}/accept`)).status, 409);
+    const list = await call("tutor", "GET", "/api/students");
+    assert.equal(list.body.items.find((s: { id: string }) => s.id === student.id).linked, true);
+    const again = await call("tutor", "POST", `/api/students/${student.id}/invitations`, { recipientEmail: "minhanh@example.com" });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error.code, "ALREADY_LINKED");
+  });
+
+  test("an unknown link asks the student to get a new one", async () => {
+    const opened = await call("student", "GET", "/api/invitations/not-a-real-token");
+    assert.equal(opened.status, 200);
+    assert.equal(opened.body.state, "not-found");
+    assert.equal((await call("student", "POST", "/api/invitations/not-a-real-token/accept")).status, 404);
+  });
+});
+
+describe("student requests a correction, tutor resends", () => {
+  test("the note reaches the tutor, the old link stops working and the new one does", async () => {
+    const student = await newEnrolledStudent("Trần Bình", "someone-else@example.com");
+    const first = await call("tutor", "POST", `/api/students/${student.id}/invitations`, {
+      recipientEmail: "someone-else@example.com",
+    });
+    assert.equal(first.status, 201);
+
+    const empty = await call("stranger", "POST", `/api/invitations/${first.body.token}/correction`, { note: "  " });
+    assert.equal(empty.status, 400);
+    assert.ok(empty.body.error.fields.note);
+
+    const corrected = await call("stranger", "POST", `/api/invitations/${first.body.token}/correction`, {
+      note: "Em học lớp Toán 8, không phải Toán 9.",
+    });
+    assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+    assert.equal(corrected.body.state, "correction-requested");
+
+    const status = await call("tutor", "GET", `/api/students/${student.id}/invitation`);
+    assert.equal(status.body.state, "correction-requested");
+    assert.equal(status.body.invitation.correctionNote, "Em học lớp Toán 8, không phải Toán 9.");
+    assert.equal((await call("stranger", "POST", `/api/invitations/${first.body.token}/accept`)).status, 409);
+
+    const second = await call("tutor", "POST", `/api/students/${student.id}/invitations`, {
+      recipientEmail: "someone-else@example.com",
+    });
+    assert.equal(second.status, 201);
+    assert.equal((await call("stranger", "GET", `/api/invitations/${first.body.token}`)).body.state, "revoked");
+    const accepted = await call("stranger", "POST", `/api/invitations/${second.body.token}/accept`);
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  });
+});

@@ -1,0 +1,224 @@
+/* The struggles board, the looping ribbon and the desk view beside the headline. */
+
+/* Struggles */
+
+.landing-struggles {
+  position: relative;
+  display: grid;
+  align-content: center;
+  min-height: calc(100svh - 64px);
+  padding-block: var(--space-12);
+  overflow: hidden;
+}
+
+.landing-struggles__title {
+  max-width: 34ch;
+  margin-inline: auto;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.landing .landing-struggles__title em {
+  margin-inline: auto;
+  text-wrap: balance;
+}
+
+.landing-struggles__board {
+  display: grid;
+  gap: var(--space-6);
+  justify-items: center;
+  margin-top: var(--space-12);
+}
+
+/* `rotate` is separate from `transform`, so the reveal animation does not undo the tilt. */
+.scrap {
+  position: relative;
+  color: var(--on-accent);
+}
+
+.scrap p {
+  margin: 0;
+}
+
+.scrap--card {
+  width: min(100%, 480px);
+  padding: 56px var(--space-8) var(--space-8);
+  background: #f2551d;
+  color: #fff8f0;
+  rotate: -5deg;
+  font: 400 clamp(21px, 2.4vw, 28px)/44px Georgia, "Times New Roman", serif;
+}
+
+.scrap--card p {
+  background: repeating-linear-gradient(transparent 0 42px, rgb(255 248 240 / 0.28) 42px 44px);
+}
+
+.scrap__holes {
+  position: absolute;
+  inset: 16px var(--space-8) auto;
+  display: flex;
+  justify-content: space-between;
+}
+
+.scrap__holes i {
+  width: 14px;
+  height: 14px;
+  background: var(--paper);
+}
+
+/* Folded bottom-right corner: the paper is clipped and the flap drawn over the cut. */
+.scrap--memo {
+  width: min(100%, 440px);
+  padding: var(--space-8) var(--space-8) 44px;
+  background: linear-gradient(315deg, transparent 34px, #ffd2ba 0);
+  color: #b73c0c;
+  rotate: 3deg;
+  font: 500 17px/28px ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.scrap--memo::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 48px;
+  height: 48px;
+  background: #f2551d;
+  clip-path: polygon(100% 0, 0 100%, 0 0);
+}
+
+.scrap--label {
+  padding: var(--space-3) var(--space-6);
+  background: #c6d864;
+  rotate: 6deg;
+  max-width: 260px;
+  font: 900 24px/32px var(--font-display);
+  text-align: center;
+}
+
+.scrap--doodle {
+  display: grid;
+  place-items: center;
+  width: 160px;
+  aspect-ratio: 1;
+  padding: var(--space-4);
+  background: #add6f7;
+  rotate: -8deg;
+  font: 700 17px/24px ui-monospace, Consolas, monospace;
+  text-align: center;
+}
+
+.landing-struggles__next {
+  margin-top: var(--space-12);
+  text-align: center;
+  font: 900 clamp(26px, 3.6vw, 42px)/1.2 var(--font-display);
+}
+
+.landing-struggles__next a {
+  text-decoration: none;
+  color: var(--ink);
+}
+
+@media (min-width: 900px) {
+  .landing-struggles__board {
+    display: block;
+    position: relative;
+    height: 440px;
+  }
+
+  .landing-struggles__board > .scrap {
+    position: absolute;
+  }
+
+  .scrap--card { left: 8%; top: 0; }
+  .scrap--memo { right: 6%; top: 210px; z-index: 1; }
+  .scrap--label { right: 10%; top: 40px; }
+  .scrap--doodle { left: 4%; top: 290px; z-index: 1; }
+}
+
+/* Ribbon */
+
+.landing-ribbon {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* A minimum width keeps the lettering readable on phones; the ends are cropped instead. */
+.landing-ribbon svg {
+  flex: none;
+  width: max(100%, 960px);
+  height: auto;
+}
+
+.landing-ribbon__band {
+  fill: none;
+  stroke: var(--pop-pink);
+  stroke-width: 38;
+}
+
+.landing-ribbon__text {
+  fill: var(--on-accent);
+  font: 900 19px var(--font-display);
+  white-space: pre;
+}
+
+/* Desk view. Sizes follow the container width, so it scales as one picture. */
+
+.desk {
+  container-type: inline-size;
+  position: relative;
+  width: min(100%, 560px);
+  margin-inline: auto;
+}
+
+.desk__scene {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-block: 7cqw;
+}
+
+/* The logo as a die-cut sticker: a white edge and a slight tilt. */
+.desk__sticker {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 22cqw;
+  height: auto;
+  padding: 1.2cqw;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  rotate: 10deg;
+}
+
+.desk .desk__tag {
+  position: absolute;
+  font-size: clamp(11px, 2.9cqw, 15px);
+}
+
+.desk__tag--a { left: 0; top: 4cqw; rotate: -7deg; }
+.desk__tag--b { right: 2cqw; top: 2cqw; rotate: 6deg; }
+.desk__tag--c { left: 3cqw; bottom: 4cqw; rotate: 5deg; }
+.desk__tag--d { left: 42%; bottom: 1cqw; rotate: -4deg; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .desk__tag {
+    animation: desk-bob 4s ease-in-out infinite alternate;
+  }
+
+  .desk__tag--b { animation-delay: -1s; }
+  .desk__tag--c { animation-delay: -2s; }
+  .desk__tag--d { animation-delay: -3s; }
+
+  .desk__sticker {
+    animation: pop-in 1s cubic-bezier(0.3, 1.5, 0.5, 1) 0.3s backwards;
+  }
+
+  @keyframes desk-bob {
+    to { translate: 0 -7px; }
+  }
+}

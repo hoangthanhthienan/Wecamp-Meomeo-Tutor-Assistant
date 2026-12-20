@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-import { applyTheme, getStoredTheme, type Theme } from "../lib/theme";
+import { applyTheme, getStoredTheme, saveTheme, type Theme } from "../lib/theme";
 
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(getStoredTheme);
@@ -9,6 +9,7 @@ export function useTheme() {
     setTheme((current) => {
       const next: Theme = current === "dark" ? "light" : "dark";
       applyTheme(next);
+      saveTheme(next);
       return next;
     });
   }, []);

@@ -10,6 +10,8 @@ import { AuthLayout } from "../layouts/auth-layout";
 import { StudentLayout } from "../layouts/student-layout";
 import { TutorLayout } from "../layouts/tutor-layout";
 import { SignInPage } from "../pages/auth/sign-in";
+import { LandingPage } from "../pages/landing/landing-page";
+import { AcceptInvitationPage } from "../pages/invite/accept-invitation";
 import { UiPlaygroundPage } from "../pages/playground/ui-playground";
 import { StatusPage } from "../pages/status-page";
 import { AttendancePage } from "../pages/tutor/attendance";
@@ -21,13 +23,14 @@ import { SettingsPage } from "../pages/tutor/settings";
 import { StudentsPage } from "../pages/tutor/students";
 import { TuitionPage } from "../pages/tutor/tuition";
 import { StudentBalancePage } from "../pages/student/balance";
+import { StudentClassesPage } from "../pages/student/classes";
 import { StudentSchedulePage } from "../pages/student/schedule";
 
 export function AppRoutes() {
   return (
     <Routes>
 
-      <Route index element={<ProtectedRoute />} />
+      <Route index element={<LandingPage />} />
 
       <Route element={<AuthLayout />}>
         <Route path="forgot-password" element={<EmailRequestPage />} />
@@ -37,6 +40,7 @@ export function AppRoutes() {
         <Route path="auth/callback" element={<OAuthCallbackPage />} />
         <Route path="onboarding" element={<OnboardingPage />} />
         <Route path="sign-in" element={<SignInPage />} />
+        <Route path="invite/:token" element={<AcceptInvitationPage />} />
         <Route path="register" element={<SignInPage register />} />
       </Route>
 
@@ -59,6 +63,7 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute role="STUDENT" />}>
       <Route path="student" element={<StudentLayout />}>
         <Route index element={<Navigate to="schedule" replace />} />
+        <Route path="classes" element={<StudentClassesPage />} />
         <Route path="schedule" element={<StudentSchedulePage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="balance" element={<StudentBalancePage />} />
