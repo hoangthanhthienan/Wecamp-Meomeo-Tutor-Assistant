@@ -8,6 +8,8 @@ import { rosterRouter } from "./routes/roster-routes.js";
 import { classRouter } from "./routes/class-routes.js";
 import { studentClassRouter } from "./routes/student-class-routes.js";
 
+import { schedulingRouter } from "./routes/scheduling-routes.js";
+
 export const app = express();
 
 app.use(cors({ origin: env.clientOrigin }));
@@ -17,3 +19,5 @@ app.use(profileRouter);
 app.use(rosterRouter);
 app.use(classRouter);
 app.use(studentClassRouter);
+
+app.use(schedulingRouter);

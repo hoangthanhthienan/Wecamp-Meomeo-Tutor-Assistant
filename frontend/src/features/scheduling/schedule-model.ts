@@ -1,13 +1,30 @@
+import type { ClassType, TuitionPolicy } from "../../services/class-service";
 import type { CalendarSession } from "../../components/ui/calendar-types";
 import { addDays, mondayOf, parseISO, toISO, toMinutes } from "../../lib/date";
 
-export const CLASSES = [
-  { id: "math", name: "Math 9", students: ["An Nguyen", "Chi Le"] },
-  { id: "english", name: "English 7", students: ["Binh Tran"] },
+export type SchedulingClass = { id: string; name: string; classType: ClassType; tuitionPolicy?: TuitionPolicy; students: string[]; enrollmentCount?: number; status?: string };
+export const CLASSES: SchedulingClass[] = [
+  { id: "math", name: "Math 9", classType: "FIXED_GROUP", tuitionPolicy: "FIXED_MONTHLY", students: ["An Nguyen", "Chi Le"] },
+  { id: "english", name: "English 7", classType: "FIXED_PRIVATE", tuitionPolicy: "HOURLY", students: ["Binh Tran"] },
 ];
+export function isPrivateClass(classType: ClassType | undefined) {
+  return classType === "FIXED_PRIVATE" || classType === "FLEXIBLE_PRIVATE";
+}
+export function canChargeMakeupSeparately(policy: TuitionPolicy | undefined) {
+  return policy !== undefined && ["PER_SCHEDULED_SESSION", "PER_ATTENDED_SESSION", "HOURLY", "PER_BOOKED_SESSION"].includes(policy);
+}
+export function isPrivateLesson(lesson: Lesson) {
+  return isPrivateClass(lesson.classType ?? CLASSES.find((item) => item.id === lesson.classId)?.classType);
+}
 export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export type Lesson = CalendarSession & {
   classId: string;
+  classType?: ClassType;
+  students?: string[];
+  participants?: { id: string; studentName: string }[];
+  availability?: boolean;
+  readOnly?: boolean;
+  originalDate?: string;
   seriesId?: string;
   absentStudents: string[];
   presentStudents?: string[];
@@ -37,9 +54,9 @@ export type Draft = {
 };
 export type Preview = { lessons: Lesson[]; error: string };
 
-export function initialDraft(date: string, lesson?: Lesson): Draft {
+export function initialDraft(date: string, lesson?: Lesson, classes: SchedulingClass[] = CLASSES): Draft {
   return {
-    classId: lesson?.classId ?? CLASSES[0].id,
+    classId: lesson?.classId ?? classes[0]?.id ?? "",
     date: lesson?.date ?? date,
     until: toISO(addDays(parseISO(lesson?.date ?? date), 28)),
     start: lesson?.start ?? "16:00", end: lesson?.end ?? "17:30",
@@ -88,9 +105,9 @@ export function conflictsFor(proposed: Lesson[], existing: Lesson[]) {
     .map((other) => ({ lesson, other })));
 }
 
-export function buildPreview(draft: Draft, mode: Mode, existing: Lesson[], original?: Lesson): Preview {
+export function buildPreview(draft: Draft, mode: Mode, existing: Lesson[], original?: Lesson, classes: SchedulingClass[] = CLASSES): Preview {
   const fail = (error: string): Preview => ({ lessons: [], error });
-  const selectedClass = CLASSES.find((item) => item.id === draft.classId);
+  const selectedClass = classes.find((item) => item.id === draft.classId);
   if (!selectedClass) return fail("Choose a class.");
   if (!validDate(draft.date)) return fail("Choose a valid lesson date.");
   if (!validTime(draft.start) || !validTime(draft.end) || draft.end <= draft.start)
@@ -105,14 +122,18 @@ export function buildPreview(draft: Draft, mode: Mode, existing: Lesson[], origi
     })) };
   }
   if (mode === "makeup" && original) {
+    if (!isPrivateLesson(original)) return fail("Make-up is available for Private classes only.");
+    if (draft.classId !== original.classId) return fail("A make-up must belong to the original class.");
     const students = [...new Set(draft.students)];
-    if (!students.length || students.some((student) => !original.absentStudents.includes(student) || !lessonStudents(original).includes(student)))
-      return fail("Select at least one student with a recorded absence.");
+    if (students.length !== 1 || students.some((student) => !original.absentStudents.includes(student) || !lessonStudents(original).includes(student)))
+      return fail("Select exactly one student with a recorded absence.");
     if (original.status === "cancelled") return fail("A cancelled lesson cannot have a make-up.");
     if (draft.date <= original.date) return fail("A make-up must be after the original lesson date.");
     const available = availableMakeupStudents(original, existing);
     if (students.some((student) => !available.includes(student)))
       return fail("A selected absence already has a make-up lesson. Choose another student.");
+    if (draft.fee === "additional" && !canChargeMakeupSeparately(selectedClass.tuitionPolicy))
+      return fail("This tuition policy allows included make-ups only.");
     if (draft.fee === "additional" && (!Number.isFinite(Number(draft.amount)) || Number(draft.amount) <= 0))
       return fail("Enter an additional fee greater than zero.");
     const feePerStudent = draft.fee === "additional" ? Number(draft.amount) : 0;
@@ -120,7 +141,7 @@ export function buildPreview(draft: Draft, mode: Mode, existing: Lesson[], origi
     return { error: "", lessons: [{
       id: `makeup-${original.id}-${students.join("-")}`, date: draft.date, start: draft.start, end: draft.end,
       student: students.length === 1 ? students[0] : selectedClass.name,
-      subject: `${selectedClass.name} · Make-up`, classId: original.classId,
+      subject: `${selectedClass.name} · Make-up`, classId: original.classId, classType: selectedClass.classType,
       status: "makeup", absentStudents: [], originalId: original.id, makeupStudents: students, fee: draft.fee,
       feePerStudent, amount: feePerStudent * students.length,
       history: [`Make-up for ${original.date}: ${students.join(", ")}. ${draft.reason}`.trim()],
@@ -149,7 +170,7 @@ export function buildPreview(draft: Draft, mode: Mode, existing: Lesson[], origi
   }
   return { error: "", lessons: dates.map((date, index) => ({
     id: `draft-${index}`, date, start: draft.start, end: draft.end, student: selectedClass.name,
-    subject: `${selectedClass.students.length} student(s)`, classId: selectedClass.id,
+    subject: `${selectedClass.enrollmentCount ?? selectedClass.students.length} student(s)`, classId: selectedClass.id, classType: selectedClass.classType,
     status: "scheduled", absentStudents: [], history: [],
   })) };
 }
@@ -159,6 +180,7 @@ function dateParts(iso: string): [number, number, number] {
 }
 
 export function lessonStudents(lesson: Lesson): string[] {
+  if (lesson.students) return lesson.students;
   return lesson.originalId ? lesson.makeupStudents ?? [lesson.student] : CLASSES.find((item) => item.id === lesson.classId)?.students ?? [];
 }
 export function attendanceSummary(lesson: Lesson, compact = false): string | undefined {
@@ -168,6 +190,7 @@ export function attendanceSummary(lesson: Lesson, compact = false): string | und
   return recorded ? `${present}/${students.length} ${compact ? "present" : "students present"}` : undefined;
 }
 export function availableMakeupStudents(original: Lesson, lessons: Lesson[]): string[] {
+  if (!isPrivateLesson(original) || original.status === "cancelled") return [];
   const scheduled = new Set(lessons.filter((lesson) => lesson.originalId === original.id && lesson.status !== "cancelled")
     .flatMap(lessonStudents));
   return original.absentStudents.filter((student) => lessonStudents(original).includes(student) && !scheduled.has(student));
