@@ -28,11 +28,9 @@ export function createSessionVerifier(verifyClaims: VerifyClaims, findSessionUse
 
     // Do not cache this lookup: deletion on sign-out must affect the next request.
     const identity = await findSessionUser(claims.session_id, claims.sub);
-    const user = identity && "user" in identity ? identity.user : identity;
-    const profile = identity && "user" in identity ? identity.profile : null;
-    return {
-      data: { user: user ?? null, profile },
-      error: identity ? null : new Error("Session is no longer active."),
-    };
+    if (!identity) return { data: { user: null, profile: null }, error: new Error("Session is no longer active.") };
+    if ("user" in identity) return { data: { user: identity.user, profile: identity.profile }, error: null };
+    // Legacy/test verifiers provide no joined profile, so middleware loads it from ProfileStore.
+    return { data: { user: identity }, error: null };
   };
 }
