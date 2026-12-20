@@ -184,3 +184,29 @@ it("returns to the selected month and student after failure, discard, save and c
   await click("Attendance");
   await screen.findByRole("button", { name: /Mai Nguyen.*Absent/ });
 });
+
+it("sorts both views by name then student ID and focuses the selected namesake", async () => {
+  const roster = [
+    { ...row.roster[0], name: "Zoe", studentId: "z", mark: "Present" as const },
+    { ...row.roster[1], name: "Alex", studentId: "b", mark: "No-show" as const },
+    {
+      ...row.roster[1],
+      name: "Alex",
+      studentId: "a",
+      id: "third",
+      enrollmentId: "enrollment-a",
+      mark: "Pending" as const,
+    },
+  ];
+  const user = mount([{ ...row, status: "Completed", roster }]);
+  const table = await screen.findByRole("table");
+  const cells = within(table).getAllByRole("cell");
+  expect(cells.slice(0, 3).map((cell) => cell.textContent)).toEqual(["Pending", "No-show", "Present"]);
+  await user.click(within(cells[1]).getByRole("button"));
+  const badges = Array.from(document.querySelectorAll(".att-person .pw-badge"));
+  expect(badges.map((badge) => badge.textContent)).toEqual(["Pending", "No-show", "Present"]);
+  expect(badges[0].classList.contains("pw-badge--accent")).toBe(true);
+  expect(badges[1].classList.contains("pw-badge--warning")).toBe(true);
+  expect(document.activeElement).toBe(badges[1].closest(".att-person"));
+  expect(roster.map((p) => p.studentId)).toEqual(["z", "b", "a"]);
+});

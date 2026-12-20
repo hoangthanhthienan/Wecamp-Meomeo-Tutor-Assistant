@@ -3,6 +3,7 @@ import { PageHeader } from "../../components/common/page-header";
 import {
   Avatar,
   Badge,
+  type BadgeTone,
   Banner,
   Button,
   Card,
@@ -26,6 +27,7 @@ import {
   type Lesson,
   type Mark,
 } from "./rules";
+import { compareStudents } from "./matrix";
 import type { AttendanceService } from "./service";
 
 export function Delivery({ lesson }: { lesson: Lesson }) {
@@ -39,6 +41,13 @@ export function Delivery({ lesson }: { lesson: Lesson }) {
     </Badge>
   );
 }
+
+const markTones: Record<Mark, BadgeTone> = {
+  Pending: "accent",
+  Present: "success",
+  Absent: "danger",
+  "No-show": "warning",
+};
 
 const drafts = new WeakMap<Lesson, Draft>();
 const options = statuses.map((value) => ({ value, label: value }));
@@ -173,7 +182,7 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, studentId
               </Button>
             )}
           </div>
-          {l.roster.map((p) => {
+          {l.roster.toSorted(compareStudents).map((p) => {
             const mark = draft.marks[p.id];
             const link = handoff(l, p);
             return (
@@ -235,11 +244,7 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, studentId
                   </fieldset>
                 ) : (
                   <div className="att-name">
-                    <Badge
-                      tone={mark === "Present" ? "success" : mark === "Absent" ? "danger" : "warning"}
-                    >
-                      {mark}
-                    </Badge>
+                    <Badge tone={markTones[mark]}>{mark}</Badge>
                     {!editing && link && (
                       <Button variant="secondary" onClick={() => select(link)}>
                         Schedule make-up

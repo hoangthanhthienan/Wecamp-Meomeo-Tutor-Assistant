@@ -194,16 +194,16 @@ export function AttendanceMatrix({
                 </tr>
               </thead>
               <tbody>
-                {students.map((s) => (
-                  <tr key={s.id}>
+                {students.map(({ studentId, name }) => (
+                  <tr key={studentId}>
                     <th scope="row">
                       <div>
-                        <Avatar name={s.name} size="sm" />
-                        {s.name}
+                        <Avatar name={name} size="sm" />
+                        {name}
                       </div>
                     </th>
                     {columns.map(({ lesson: l, cell }) => {
-                      const text = cell(s.id);
+                      const text = cell(studentId);
                       return (
                         <td key={l.id} data-state={labels[text]}>
                           {text === "N/A" ? (
@@ -211,12 +211,12 @@ export function AttendanceMatrix({
                           ) : (
                             <button
                               ref={
-                                restore?.lessonId === l.id && restore.studentId === s.id
+                                restore?.lessonId === l.id && restore.studentId === studentId
                                   ? target
                                   : undefined
                               }
-                              onClick={() => open(l.id, s.id)}
-                              aria-label={s.name + " · " + l.date + " " + l.time + " · " + text}
+                              onClick={() => open(l.id, studentId)}
+                              aria-label={name + " · " + l.date + " " + l.time + " · " + text}
                             >
                               {text}
                             </button>

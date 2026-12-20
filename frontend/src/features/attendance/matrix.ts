@@ -25,6 +25,12 @@ export function period(anchor: string, view: View) {
   };
 }
 
+type Student = Pick<Participant, "name" | "studentId">;
+
+export function compareStudents(a: Student, b: Student) {
+  return a.name.localeCompare(b.name) || a.studentId.localeCompare(b.studentId);
+}
+
 export function matrix(lessons: Lesson[], classId: string, range: ReturnType<typeof period>, now: Date) {
   const students = new Map<string, string>();
   const columns = lessons
@@ -50,8 +56,6 @@ export function matrix(lessons: Lesson[], classId: string, range: ReturnType<typ
     });
   return {
     columns,
-    students: Array.from(students, ([id, name]) => ({ id, name })).sort((a, b) =>
-      a.name.localeCompare(b.name),
-    ),
+    students: Array.from(students, ([studentId, name]) => ({ studentId, name })).sort(compareStudents),
   };
 }
