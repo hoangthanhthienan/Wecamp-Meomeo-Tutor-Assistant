@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../config/prisma.js";
-import { supabase } from "../config/supabase.js";
+import { verifySessionUser } from "../config/auth.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import {
   handleAcceptInvitation, handleCreateEnrollment, handleCreateInvitation, handleCreateStudent,
@@ -11,7 +11,7 @@ import {
 
 export const rosterRouter = Router();
 
-const auth = authenticate((token) => supabase.auth.getUser(token), prisma.appUser);
+const auth = authenticate(verifySessionUser, prisma.appUser);
 const tutorOnly = requireRole("TUTOR");
 const studentOnly = requireRole("STUDENT");
 
