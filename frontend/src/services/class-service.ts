@@ -14,7 +14,8 @@ export type ClassItem = {
   coverImagePath: string | null;
   classType: ClassType;
   tuitionPolicy: TuitionPolicy;
-  tuitionAmount: number;
+  tuitionAmount: number | null;
+  pendingPrice?: { id: string; amount: number; effectiveFrom: string } | null;
   capacity: number | null;
   totalSessions: number | null;
   selfEnrollmentEnabled: boolean;
@@ -46,6 +47,7 @@ export type UpdateClassPayload = {
   description?: string | null;
   coverImagePath?: string | null;
   tuitionAmount?: number;
+  replacePendingPriceId?: string;
   capacity?: number | null;
   selfEnrollmentEnabled?: boolean;
   status?: ClassStatus;
