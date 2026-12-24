@@ -1,6 +1,7 @@
 import { ClassStatus, ClassType, TuitionPolicy, type Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 import { ALLOWED_POLICIES } from "../constants/class-rules.js";
+import { createPublicCode } from "./public-code.js";
 import { nextPriceDay, pricingDay, resolvePrice } from "./pricing-service.js";
 import { fromDbDate } from "./enrollment-rules.js";
 
@@ -271,6 +272,28 @@ export async function archiveClass(tutorId: string, classId: string) {
     data: { status: ClassStatus.ARCHIVED, archivedAt: new Date() },
     include,
   });
+}
+
+/** Gives the class a new share code. A previous code stops working. */
+export async function generatePublicCode(tutorId: string, classId: string) {
+  const existing = await prisma.class.findFirst({ where: { id: classId, tutorId } });
+  if (!existing) throw new ClassError(404, "NOT_FOUND", "Class not found.");
+  if (existing.status !== ClassStatus.DRAFT && existing.status !== ClassStatus.PUBLISHED) {
+    throw new ClassError(409, "INVALID_STATE", "Only a draft or published class can have a class code.");
+  }
+
+  // The column is unique. A clash is very unlikely, so a few tries are enough.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await prisma.class.update({
+        where: { id: classId },
+        data: { publicCode: createPublicCode() },
+        include: { pricingTerms: defaultPriceTerms(pricingDay()) },
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "P2002" || attempt >= 3) throw error;
+    }
+  }
 }
 
 export async function getClass(tutorId: string, classId: string) {
