@@ -26,7 +26,10 @@ const COUNTS: Record<string, Record<string, [string, string]>> = {
 /** List relations: child table and the child's key pointing back at this row. */
 const LISTS: Record<string, Record<string, [string, string]>> = {
   student: { invitations: ["invitation", "studentId"] },
-  class: { recurringSchedules: ["recurringSchedule", "classId"] },
+  class: {
+    recurringSchedules: ["recurringSchedule", "classId"],
+    pricingTerms: ["pricingTerm", "classId"],
+  },
 };
 
 const DEFAULTS: Record<string, () => Row> = {

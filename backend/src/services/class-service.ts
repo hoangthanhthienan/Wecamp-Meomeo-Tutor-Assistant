@@ -285,25 +285,11 @@ export async function generatePublicCode(tutorId: string, classId: string) {
   // The column is unique. A clash is very unlikely, so a few tries are enough.
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await prisma.class.update({ where: { id: classId }, data: { publicCode: createPublicCode() } });
-    } catch (error) {
-      if ((error as { code?: string }).code !== "P2002" || attempt >= 3) throw error;
-    }
-  }
-}
-
-/** Gives the class a new share code. A previous code stops working. */
-export async function generatePublicCode(tutorId: string, classId: string) {
-  const existing = await prisma.class.findFirst({ where: { id: classId, tutorId } });
-  if (!existing) throw new ClassError(404, "NOT_FOUND", "Class not found.");
-  if (existing.status !== ClassStatus.DRAFT && existing.status !== ClassStatus.PUBLISHED) {
-    throw new ClassError(409, "INVALID_STATE", "Only a draft or published class can have a class code.");
-  }
-
-  // The column is unique. A clash is very unlikely, so a few tries are enough.
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await prisma.class.update({ where: { id: classId }, data: { publicCode: createPublicCode() } });
+      return await prisma.class.update({
+        where: { id: classId },
+        data: { publicCode: createPublicCode() },
+        include: { pricingTerms: defaultPriceTerms(pricingDay()) },
+      });
     } catch (error) {
       if ((error as { code?: string }).code !== "P2002" || attempt >= 3) throw error;
     }
