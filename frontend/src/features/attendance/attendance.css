@@ -1,0 +1,304 @@
+.attendance {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+}
+.attendance small,
+.att-between span[role="status"] {
+  display: block;
+  color: var(--ink-muted);
+  font: var(--text-caption);
+}
+.att-between,
+.att-actions,
+.att-person,
+.att-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.att-between,
+.att-person {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.att-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.att-pad {
+  padding: var(--space-4) var(--space-5);
+}
+.att-person {
+  border-top: 1px solid var(--line);
+}
+.attendance fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.att-person .att-name:first-child {
+  flex: 1;
+  min-width: 12rem;
+}
+.attendance strong {
+  overflow-wrap: anywhere;
+}
+@container (max-width:760px) {
+  .att-person fieldset,
+  .att-person .pw-seg {
+    width: 100%;
+  }
+  .att-person .pw-seg__item {
+    flex: 1;
+  }
+}
+@container (max-width:510px) {
+  .att-pad {
+    padding: var(--space-4);
+  }
+  .att-person .pw-seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .attendance .pw-btn {
+    min-height: 44px;
+    white-space: normal;
+  }
+}
+.attendance:focus {
+  outline: none;
+}
+.attendance .pw-seg__item {
+  min-height: 44px;
+}
+.att-tools,
+.att-period,
+.att-legend,
+.att-legend span,
+.att-scroll tbody th div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.att-tools,
+.att-legend {
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+}
+.att-tools .pw-field {
+  flex: 1;
+  min-width: 11rem;
+  max-width: 22rem;
+}
+.att-period {
+  margin-left: auto;
+  gap: var(--space-1);
+}
+.att-period strong {
+  font: var(--text-subheading);
+  text-align: center;
+}
+.att-legend {
+  font: var(--text-body-sm);
+  color: var(--ink-muted);
+}
+.att-legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid currentColor;
+}
+.att-scroll {
+  --names: 12rem;
+  overflow: auto;
+  max-height: 70vh;
+  scroll-padding-left: var(--names);
+  scroll-padding-top: 7.5rem;
+  scroll-padding-bottom: 44px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.att-scroll table {
+  border-spacing: 0;
+  width: 100%;
+  font: var(--text-body-sm);
+  text-align: center;
+  color: var(--ink);
+}
+.att-scroll th,
+.att-scroll td {
+  min-width: 7.5rem;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+.att-scroll tr > :last-child {
+  border-right: 0;
+}
+.att-scroll tfoot tr > * {
+  border-bottom: 0;
+}
+.att-scroll th {
+  font: var(--text-label);
+  background: var(--surface);
+}
+.att-scroll tr > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: var(--names);
+  width: var(--names);
+  text-align: left;
+  padding: var(--space-2) var(--space-4);
+  overflow-wrap: anywhere;
+}
+.att-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+}
+.att-scroll tfoot th:first-child {
+  z-index: 2;
+}
+.att-scroll thead th:first-child {
+  z-index: 3;
+}
+.att-scroll tbody th div {
+  min-height: 32px;
+}
+.att-scroll .pw-avatar {
+  flex-shrink: 0;
+}
+.att-scroll button {
+  background: none;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2);
+  font: inherit;
+}
+.att-scroll thead button {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-3);
+}
+.att-scroll thead strong {
+  font: var(--text-label);
+}
+.att-link {
+  color: var(--accent-strong);
+}
+.att-scroll button:hover {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.att-scroll button:focus-visible,
+.att-person:focus,
+.att-scroll:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+.att-person {
+  scroll-margin-top: 6rem;
+}
+.att-scroll tfoot tr > * {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface-sunken);
+  font: var(--text-label);
+  height: 44px;
+}
+.attendance [data-state] {
+  font-weight: 600;
+}
+.attendance [data-state="present"] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.attendance [data-state="absent"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.attendance [data-state="no-show"] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.attendance [data-state="pending"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.attendance [data-state="upcoming"] {
+  background: var(--paper);
+  color: var(--ink-muted);
+}
+.attendance [data-state="canceled"] {
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+}
+.attendance [data-state="na"] {
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+.att-legend [data-state="na"] {
+  border-style: dashed;
+}
+@container (max-width:790px) {
+  .att-tools .pw-field {
+    max-width: none;
+  }
+  .att-period {
+    width: 100%;
+    margin: 0;
+  }
+  .att-period strong {
+    flex: 1;
+  }
+  .att-period .pw-btn {
+    min-height: 44px;
+  }
+}
+@container (max-width:530px) {
+  .att-tools {
+    gap: var(--space-2);
+  }
+  .att-tools .pw-field {
+    min-width: 0;
+  }
+  .att-tools .pw-input {
+    min-height: 44px;
+  }
+  .att-tools .pw-seg__item,
+  .att-period .pw-btn {
+    padding-inline: var(--space-2);
+  }
+  .att-period strong {
+    font: var(--text-label);
+  }
+  .att-scroll {
+    --names: 7.5rem;
+  }
+  .att-scroll tr > th:first-child {
+    padding-inline: var(--space-2);
+  }
+  .att-scroll .pw-avatar {
+    display: none;
+  }
+  .att-legend {
+    gap: var(--space-1) var(--space-3);
+  }
+  .att-scroll th,
+  .att-scroll td {
+    min-width: 6.75rem;
+  }
+  .att-scroll thead button {
+    padding-inline: var(--space-1);
+  }
+}

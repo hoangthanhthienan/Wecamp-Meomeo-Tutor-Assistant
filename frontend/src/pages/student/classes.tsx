@@ -234,7 +234,7 @@ export function StudentClassesPage() {
                       <div className="class-card__meta">
                         <span className="class-card__stat pw-num">
                           <Icon name="wallet" size={14} />
-                          {formatVND(cls.tuitionAmount)}
+                          {cls.tuitionAmount === null ? "Price not set" : formatVND(cls.tuitionAmount)}
                           <span className="class-card__policy">{TUITION_POLICY_SHORT[cls.tuitionPolicy]}</span>
                         </span>
                         <span className="class-card__schedule-hint">

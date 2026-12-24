@@ -53,9 +53,24 @@ before(async () => {
   for (const [key, value] of Object.entries(fake)) {
     Object.defineProperty(prisma, key, { value, configurable: true, writable: true });
   }
+  Object.defineProperty(prisma, "$queryRaw", {
+    value: async (_query: TemplateStringsArray, _sessionId: string, userId: string) => {
+      const account = Object.values(USERS).find((candidate) => candidate.id === userId);
+      return account ? [{ ...account, profileId: null, profileFullName: null, profileRole: null }] : [];
+    },
+    configurable: true,
+    writable: true,
+  });
   const { supabase } = await import("../../config/supabase.js");
-  (supabase.auth as unknown as { getUser: unknown }).getUser = async (token: string) => ({
-    data: { user: USERS[token] ?? null },
+  (supabase.auth as unknown as { getClaims: unknown }).getClaims = async (token: string) => ({
+    data: { claims: {
+      iss: `${process.env.SUPABASE_URL}/auth/v1`,
+      sub: USERS[token]?.id ?? "not-a-user",
+      aud: "authenticated",
+      role: "authenticated",
+      session_id: "44444444-4444-4444-8444-444444444444",
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    } },
     error: null,
   });
   // The class routes check the token's claims, then look the session up in the database.

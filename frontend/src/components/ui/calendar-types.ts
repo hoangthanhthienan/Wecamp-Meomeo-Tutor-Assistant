@@ -1,5 +1,6 @@
 export type SessionStatus =
   | "scheduled"
+  | "completed"
   | "present"
   | "absent"
   | "makeup"
