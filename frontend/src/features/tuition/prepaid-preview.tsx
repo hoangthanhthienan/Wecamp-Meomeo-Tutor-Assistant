@@ -27,6 +27,13 @@ export function PrepaidPreview() {
   const used = -entries.filter((entry) => entry.reason === "consumption").reduce((sum, entry) => sum + entry.delta, 0);
   const invalid = !Number.isSafeInteger(delta) || delta === 0 || (reason === "credit" && delta < 0) || balance + delta < 0;
 
+  function startEntry(kind: "credit" | "adjustment") {
+    setReason(kind);
+    setAmount("");
+    setDescription("");
+    setOpen(true);
+  }
+
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (invalid || (reason === "adjustment" && !description.trim())) return;
@@ -39,7 +46,10 @@ export function PrepaidPreview() {
     <Card as="section" className="tuition-stack" role="tabpanel" id="tutor-tuition-panel-prepaid" aria-labelledby="tutor-tuition-tab-prepaid">
       <div className="tuition-section-heading">
         <div><h2>Prepaid sessions</h2><p className="tuition-muted">Lê Khánh Linh · English 1-on-1</p></div>
-        <Button icon="plus" onClick={() => { setReason("credit"); setAmount(""); setDescription(""); setOpen(true); }}>Add ledger entry</Button>
+        <div className="tuition-prepaid-actions">
+          <Button variant="secondary" onClick={() => startEntry("adjustment")}>Adjust balance</Button>
+          <Button icon="plus" onClick={() => startEntry("credit")}>Add credits</Button>
+        </div>
       </div>
       <div className="tuition-stats">
         <StatCard label="Credited" value={String(credited)} />

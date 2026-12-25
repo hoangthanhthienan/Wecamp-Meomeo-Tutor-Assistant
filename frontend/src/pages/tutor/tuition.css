@@ -1,5 +1,6 @@
 .tuition-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   min-width: 0;
 }
@@ -16,13 +17,18 @@
   margin: 0;
 }
 
+.tuition-stack .pw-tablewrap__scroll,
+.tuition-stack .pw-fee__scroll {
+  position: relative;
+}
+
 .tuition-field-wide {
   grid-column: 1 / -1;
 }
 
 .tuition-muted {
   margin: 0;
-  color: var(--ink-soft, var(--ink));
+  color: var(--ink-muted);
 }
 
 .tuition-filters {
@@ -39,4 +45,90 @@
 
 .tuition-section-heading h2 {
   margin: 0 0 var(--space-1);
+}
+
+.tuition-prepaid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pw-dialog.tuition-generate-dialog {
+  max-width: min(1200px, 100%);
+  min-width: 0;
+}
+
+.pw-dialog.tuition-detail-drawer {
+  max-width: min(650px, 100%);
+}
+
+.tuition-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 260px);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.tuition-review h2,
+.tuition-summary dl,
+.tuition-summary dd {
+  margin: 0;
+}
+
+.tuition-summary dl {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.tuition-summary dl > div,
+.tuition-pagination,
+.tuition-period-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.tuition-period-filter {
+  align-items: end;
+}
+
+.tuition-period-filter > .pw-field {
+  flex: 1;
+}
+
+.tuition-summary-total {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.tuition-preview-action {
+  align-self: end;
+}
+
+.tuition-pagination {
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+}
+
+.tuition-pagination .pw-field {
+  margin: 0;
+}
+
+.tuition-cell-note {
+  display: block;
+  color: var(--ink-muted);
+  min-width: 7rem;
+}
+
+.tuition-decision {
+  font-weight: 600;
+}
+
+@media (max-width: 800px) {
+  .tuition-review {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

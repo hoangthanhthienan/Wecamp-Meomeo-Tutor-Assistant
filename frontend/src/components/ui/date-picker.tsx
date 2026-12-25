@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 
 import { useOutsideClick } from "../../hooks/use-outside-click";
 import { cx } from "../../lib/cx";
-import { formatDMY, parseISO, toISO, type Lang } from "../../lib/date";
+import { formatDMY, monthLabel, parseISO, toISO, type Lang } from "../../lib/date";
 import { MiniMonth } from "./mini-month";
 import { FieldShell } from "./field-shell";
 import { Icon } from "./icon";
@@ -23,11 +23,12 @@ type DatePickerProps = {
   disabled?: boolean;
   id?: string;
   className?: string;
+  precision?: "day" | "month";
 };
 
 export function DatePicker({
   label, value, onChange, min, max, hint, error,
-  today = toISO(new Date()), lang = "en", placeholder = "dd/mm/yyyy", disabled, id, className,
+  today = toISO(new Date()), lang = "en", placeholder = "dd/mm/yyyy", disabled, id, className, precision = "day",
 }: DatePickerProps) {
   const autoId = useId();
   const fieldId = id ?? autoId;
@@ -65,7 +66,7 @@ export function DatePicker({
     }
     reposition();
     const firstDay = popupRef.current?.querySelector<HTMLButtonElement>(
-      '[aria-pressed="true"]:not(:disabled)',
+      '[aria-pressed="true"]:not(:disabled), [data-month-confirm]',
     ) ?? popupRef.current?.querySelector<HTMLButtonElement>(".pw-mini__day:not(:disabled)");
     firstDay?.focus({ preventScroll: true });
     window.addEventListener("resize", reposition);
@@ -99,11 +100,11 @@ export function DatePicker({
         className={cx("pw-input pw-dp__btn", error && "pw-input--error", !value && "is-empty")}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? popupId : undefined}
         aria-describedby={error || hint ? `${fieldId}-msg` : undefined} onClick={toggle}>
-        <Icon name="calendar" size={20} /><span>{value ? formatDMY(parseISO(value)) : placeholder}</span>
+        <Icon name="calendar" size={20} /><span>{value ? (precision === "month" ? monthLabel(parseISO(value), lang) : formatDMY(parseISO(value))) : placeholder}</span>
       </button>
       {open && portalTarget && createPortal(
-        <div ref={popupRef} id={popupId} className="pw-dp__pop" role="dialog" aria-label="Choose date">
-          <MiniMonth view={view} onView={setView} value={value} min={min} max={max} today={today} lang={lang}
+        <div ref={popupRef} id={popupId} className="pw-dp__pop" role="dialog" aria-label={precision === "month" ? "Choose month" : "Choose date"}>
+          <MiniMonth view={view} onView={setView} value={value} min={min} max={max} today={today} lang={lang} selectMonth={precision === "month"}
             onPick={(iso) => { onChange?.(iso); closeAndFocus(); }} />
         </div>, portalTarget,
       )}
