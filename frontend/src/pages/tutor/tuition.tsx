@@ -21,8 +21,9 @@ const dateLabel = (day: string) => formatDMY(parseISO(day));
 const periodLabel = (bill: Bill) => `${dateLabel(bill.startsOn)} – ${dateLabel(bill.endsOn)}`;
 
 function ReviewTable({ bill, sessions }: { bill: BillPreview; sessions: boolean }) {
-  return <Table rowKey="id" caption={`Tuition preview for ${bill.student}`} rows={bill.lines} columns={[
-    { key: "date", header: "Date", render: (line) => <>{dateLabel(line.date)}{line.time && <small className="tuition-cell-note">{line.time}</small>}</> },
+  return <Table className={sessions ? "tuition-session-table" : undefined}
+    rowKey="id" caption={`Tuition preview for ${bill.student}`} rows={bill.lines} columns={[
+    { key: "date", header: "Date", render: (line) => <span className="tuition-lesson-date">{dateLabel(line.date)}{line.time && <small className="tuition-cell-note">{line.time}</small>}</span> },
     { key: "description", header: sessions ? "Lesson" : "Fee", strong: true },
     ...(sessions ? [
       { key: "attendance", header: "Attendance" },
@@ -30,7 +31,7 @@ function ReviewTable({ bill, sessions }: { bill: BillPreview; sessions: boolean 
     ] : []),
     { key: "unitAmount", header: "Unit price", align: "right", render: (line) => formatVND(line.unitAmount) },
     { key: "amount", header: "Charge", align: "right", render: (line) => formatVND(line.amount) },
-    { key: "reason", header: "Billing decision", render: (line) => (
+    { key: "reason", header: "Billing decision", width: sessions ? "25%" : undefined, render: (line) => (
       <><span className="tuition-decision">{line.eligible ? "Charged" : "Excluded"}</span><small className="tuition-cell-note">{line.reason}</small></>
     ) },
   ]} />;
@@ -121,22 +122,23 @@ function GenerateDialog({ bills, onClose, onIssue }: { bills: Bill[]; onClose: (
 
   return (
     <Dialog open size="lg" className="tuition-generate-dialog" title="Generate bills" onClose={onClose}>
-        <form id="tuition-preview-form" className="tuition-fields" onSubmit={handlePreview} onChange={() => setDrafts(null)}>
-          <Select label="Class" options={classOptions} value={classId} onChange={(event) => {
+      <form id="tuition-preview-form" className="tuition-preview-form" onSubmit={handlePreview} onChange={() => setDrafts(null)}>
+        <div className="tuition-fields">
+          <Select label="Class" hint={TUITION_POLICY_LABELS[cls.tuitionPolicy]} options={classOptions} value={classId} onChange={(event) => {
             setClassId(event.target.value);
             setStudent("");
           }} />
           <Select label="Student" options={[{ value: "", label: "All enrolled students" }, ...studentOptions(cls.students)]} value={student} onChange={(event) => setStudent(event.target.value)} />
-          <p className="tuition-field-wide tuition-muted">{TUITION_POLICY_LABELS[cls.tuitionPolicy]}</p>
-          {monthly && <DatePicker label="Billing month" precision="month" value={`${month}-01`} onChange={(day) => { setMonth(day.slice(0, 7)); setDrafts(null); }} />}
+          {monthly && <DatePicker label="Billing month" precision="month-grid" value={`${month}-01`} onChange={(day) => { setMonth(day.slice(0, 7)); setDrafts(null); }} />}
           {!monthly && !enrollmentFee && (
             <>
-              <TextField label="From" type="date" lang="en" required value={startsOn} max={endsOn} onChange={(event) => setStartsOn(event.target.value)} />
-              <TextField label="To" type="date" lang="en" required value={endsOn} min={startsOn} onChange={(event) => setEndsOn(event.target.value)} />
+              <DatePicker label="Start date" value={startsOn} max={endsOn} onChange={(day) => { setStartsOn(day); setDrafts(null); }} />
+              <DatePicker label="End date" value={endsOn} min={startsOn} onChange={(day) => { setEndsOn(day); setDrafts(null); }} />
             </>
           )}
-          <div className="tuition-preview-action"><Button type="submit">Preview charges</Button></div>
-        </form>
+        </div>
+        <div className="tuition-preview-action"><Button type="submit">Preview charges</Button></div>
+      </form>
       {drafts && <div className="tuition-review">
         <div className="tuition-stack">
           {reviewed.some((bill) => bill.lines.some((line) => line.attendance === "Pending")) && (
@@ -150,19 +152,19 @@ function GenerateDialog({ bills, onClose, onIssue }: { bills: Bill[]; onClose: (
             const change = (field: "amount" | "description", input: string) =>
               setAdjustments((current) => ({ ...current, [bill.id]: { ...value, [field]: input } }));
             return (
-              <Card key={bill.id} className="tuition-stack">
+              <section key={bill.id} className="tuition-stack tuition-student-review" aria-label={`Charges for ${bill.student}`}>
                 <div className="tuition-section-heading"><h2>{bill.student}</h2><span className="tuition-muted">{periodLabel(bill)}</span></div>
                 <ReviewTable bill={bill} sessions={sessions} />
-                <div className="tuition-fields">
-                  <TextField label={`Adjustment for ${bill.student} (VND)`} type="number" step="1" disabled={!bill.items.length} value={value.amount}
+                {bill.items.length > 0 && <div className="tuition-fields">
+                  <TextField label={`Adjustment for ${bill.student} (VND)`} type="number" step="1" value={value.amount}
                     error={bill.adjustment && !Number.isSafeInteger(bill.adjustment.amount) ? "Enter a whole VND amount." : undefined}
                     onChange={(event) => change("amount", event.target.value)} />
-                  <TextField label="Adjustment description" disabled={!bill.items.length} value={value.description} error={bill.adjustment && !bill.adjustment.description ? "Enter a reason for this adjustment." : undefined} onChange={(event) => change("description", event.target.value)} />
-                </div>
+                  <TextField label="Adjustment description" value={value.description} error={bill.adjustment && !bill.adjustment.description ? "Enter a reason for this adjustment." : undefined} onChange={(event) => change("description", event.target.value)} />
+                </div>}
                 {billTotal(bill) < 0 && <Banner tone="danger" title="The total cannot be negative." />}
                 {billTotal(bill) === 0 && <p className="tuition-muted">No bill will be issued for this student.</p>}
                 <strong>Student total · {formatVND(billTotal(bill))}</strong>
-              </Card>
+              </section>
             );
           })}
         </div>
@@ -231,7 +233,7 @@ function BillDialog({ bill, onClose, onSave }: { bill: Bill; onClose: () => void
             ) : (
               <>
                 <Select label="Payment method" value={method} options={Object.entries(PAYMENT_LABELS).map(([value, label]) => ({ value, label }))} onChange={(event) => setMethod(event.target.value as PaymentMethod)} />
-                <TextField label="Date received" type="date" lang="en" required max={toISO(new Date())} value={paidOn} onChange={(event) => setPaidOn(event.target.value)} />
+                <DatePicker label="Date received" max={toISO(new Date())} value={paidOn} onChange={setPaidOn} />
                 <TextField label="Full payment amount" readOnly value={formatVND(billTotal(bill))} />
                 <TextField label="Note (optional)" value={note} onChange={(event) => setNote(event.target.value)} />
               </>
@@ -323,11 +325,11 @@ export function TuitionPage() {
       <div hidden={tab !== "prepaid"}><PrepaidPreview /></div>
       {tab !== "prepaid" && <Card as="section" className="tuition-stack" role="tabpanel" id={`tutor-tuition-panel-${tab}`} aria-labelledby={`tutor-tuition-tab-${tab}`}>
         <div className="tuition-fields tuition-filters" onChange={() => setPage(1)}>
-          <TextField label="Search" type="search" placeholder="Student or bill reference" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <TextField label="Search" type="search" icon="search" placeholder="Student or bill reference" value={search} onChange={(event) => setSearch(event.target.value)} />
           <Select label="Class" options={[{ value: "", label: "All classes" }, ...classOptions]} value={classId} onChange={(event) => setClassId(event.target.value)} />
           <Select label="Student" options={[{ value: "", label: "All students" }, ...studentOptions(students)]} value={student} onChange={(event) => setStudent(event.target.value)} />
           <div className="tuition-period-filter">
-            <DatePicker label={isHistory ? "Payment month" : "Billing month"} precision="month"
+            <DatePicker label={isHistory ? "Payment month" : "Billing month"} precision="month-grid"
               placeholder="All months" value={month ? `${month}-01` : ""}
               onChange={(day) => { setMonth(day.slice(0, 7)); setPage(1); }} />
             {month && <Button size="sm" variant="ghost" icon="x" iconOnly aria-label="Clear month filter" onClick={() => { setMonth(""); setPage(1); }} />}
@@ -336,6 +338,7 @@ export function TuitionPage() {
             { value: "", label: "All statuses" }, { value: "unpaid", label: "Unpaid" }, { value: "paid", label: "Paid" }, { value: "void", label: "Void" },
           ]} onChange={(event) => setStatus(event.target.value)} />}
         </div>
+        <p className="page-header__desc" role="status">{visible.length ? `${first + 1}–${Math.min(first + pageSize, visible.length)} of ${visible.length}` : "0 results"}</p>
         <Table rowKey="id" rows={visible.slice(first, first + pageSize)} caption={isHistory ? "Payment history" : "Tuition bills"}
           sortKey={sort.key} sortDir={sort.direction} onSort={(key) => {
             setSort({ key, direction: sort.key === key && sort.direction === "asc" ? "desc" : "asc" });
@@ -357,13 +360,12 @@ export function TuitionPage() {
             { key: "total", header: "Amount", align: "right", sortable: true, render: (bill) => formatVND(isHistory ? bill.payment?.amount ?? 0 : billTotal(bill)) },
             ...(isHistory ? [{ key: "note", header: "Note", render: (bill: Bill) => bill.payment?.note || "—" }] : []),
           ]}
-          rowActions={(bill) => <Button size="sm" variant="secondary" onClick={() => setSelected(bill.id)} aria-label={`View ${bill.reference} for ${bill.student}`}>View</Button>}
-          footer={<div className="tuition-pagination">
-            <span role="status">{visible.length ? `${first + 1}–${Math.min(first + pageSize, visible.length)} of ${visible.length}` : "0 results"}</span>
+          rowActions={(bill) => <Button size="sm" variant="ghost" onClick={() => setSelected(bill.id)} aria-label={`View ${bill.reference} for ${bill.student}`}>View bill</Button>} />
+          <div className="tuition-pagination">
             <Select label="Rows per page" value={String(pageSize)} options={[10, 20, 50].map((size) => ({ value: String(size), label: String(size) }))}
               onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} />
             <Pagination page={currentPage} pageCount={pageCount} onChange={setPage} aria-label="Tuition pages" />
-          </div>} />
+          </div>
       </Card>}
       {generating && <GenerateDialog bills={bills} onClose={() => setGenerating(false)} onIssue={issue} />}
       {current && <BillDialog key={current.id} bill={current} onClose={() => setSelected(undefined)} onSave={save} />}

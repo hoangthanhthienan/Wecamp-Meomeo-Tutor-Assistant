@@ -32,6 +32,10 @@ describe("Tutor tuition preview", () => {
     let dialog = within(screen.getByRole("dialog"));
     fireEvent.click(dialog.getByRole("button", { name: "Record payment" }));
     dialog = within(screen.getByRole("dialog", { name: "Record payment" }));
+    fireEvent.click(dialog.getByLabelText("Date received"));
+    const calendar = within(screen.getByRole("dialog", { name: "Choose date" }));
+    expect(calendar.getByRole("columnheader", { name: "Mon" })).toBeTruthy();
+    fireEvent.click(calendar.getByRole("button", { pressed: true }));
     expect(dialog.getByLabelText<HTMLInputElement>("Full payment amount").value).toBe(formatVND(750000));
     fireEvent.click(dialog.getByRole("button", { name: "Save payment" }));
     fireEvent.click(screen.getByRole("tab", { name: "Payment history" }));
@@ -81,10 +85,33 @@ describe("Tutor tuition preview", () => {
     fireEvent.click(screen.getByLabelText("Billing month"));
     const picker = within(screen.getByRole("dialog", { name: "Choose month" }));
     fireEvent.click(picker.getByRole("button", { name: "Next year" }));
-    fireEvent.click(picker.getByRole("button", { name: "Select month" }));
+    const months = picker.getByRole("group", { name: /^Months in / });
+    fireEvent.click(within(months).getAllByRole("button")[0]);
+    expect(screen.queryByRole("dialog", { name: "Choose month" })).toBeNull();
     expect(screen.getByText("No matching bills")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear month filter" }));
     expect(screen.getByText("1–10 of 34")).toBeTruthy();
+  });
+
+  it("uses a directly selected leap-year month as the billing period", () => {
+    renderTuition();
+    fireEvent.click(screen.getByRole("button", { name: "Generate bills" }));
+    const generate = within(screen.getByRole("dialog", { name: "Generate bills" }));
+    fireEvent.click(generate.getByLabelText("Billing month"));
+    const picker = within(screen.getByRole("dialog", { name: "Choose month" }));
+    fireEvent.change(picker.getByLabelText("Year"), { target: { value: "2024" } });
+    const months = within(picker.getByRole("group", { name: "Months in 2024" }));
+    expect(months.getAllByRole("button")).toHaveLength(12);
+    const january = months.getByRole("button", { name: "January 2024" });
+    january.focus();
+    fireEvent.keyDown(january, { key: "ArrowRight" });
+    const february = months.getByRole("button", { name: "February 2024" });
+    expect(document.activeElement).toBe(february);
+    fireEvent.keyDown(february, { key: "Enter" });
+    expect(screen.queryByRole("dialog", { name: "Choose month" })).toBeNull();
+    expect(generate.getByLabelText("Billing month").textContent).toBe("February 2024");
+    fireEvent.click(generate.getByRole("button", { name: "Preview charges" }));
+    expect(generate.getAllByText("01/02/2024 – 29/02/2024")).toHaveLength(2);
   });
 
   it("blocks an adjustment that would make prepaid sessions negative", () => {

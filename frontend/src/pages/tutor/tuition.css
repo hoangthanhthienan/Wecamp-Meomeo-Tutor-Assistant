@@ -22,6 +22,11 @@
   position: relative;
 }
 
+.tuition-stack .pw-table th,
+.tuition-stack .pw-table td {
+  padding-block: var(--space-4);
+}
+
 .tuition-field-wide {
   grid-column: 1 / -1;
 }
@@ -103,8 +108,33 @@
   font-weight: 700;
 }
 
+.tuition-preview-form {
+  display: grid;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
 .tuition-preview-action {
-  align-self: end;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.tuition-summary > .pw-btn {
+  width: 100%;
+}
+
+.tuition-student-review + .tuition-student-review {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.tuition-session-table .pw-table {
+  min-width: 720px;
+}
+
+.tuition-lesson-date {
+  white-space: nowrap;
 }
 
 .tuition-pagination {
@@ -120,15 +150,20 @@
 .tuition-cell-note {
   display: block;
   color: var(--ink-muted);
-  min-width: 7rem;
 }
 
 .tuition-decision {
   font-weight: 600;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1040px) {
   .tuition-review {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .tuition-preview-action > .pw-btn {
+    width: 100%;
   }
 }
