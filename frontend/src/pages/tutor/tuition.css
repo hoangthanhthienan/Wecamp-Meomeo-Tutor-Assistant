@@ -1,0 +1,42 @@
+.tuition-stack {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.tuition-stats,
+.tuition-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.tuition-fields .pw-field {
+  margin: 0;
+}
+
+.tuition-field-wide {
+  grid-column: 1 / -1;
+}
+
+.tuition-muted {
+  margin: 0;
+  color: var(--ink-soft, var(--ink));
+}
+
+.tuition-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+}
+
+.tuition-section-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.tuition-section-heading h2 {
+  margin: 0 0 var(--space-1);
+}
