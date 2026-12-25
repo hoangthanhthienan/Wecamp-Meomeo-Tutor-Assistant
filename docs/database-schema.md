@@ -143,7 +143,7 @@ Application profile whose id equals auth.users.id.
 | id | UUID | PK, FK to auth.users.id |
 | full_name | varchar(100) | required |
 | role | user_role | required |
-| avatar_path | text | nullable private Storage path |
+| avatar_path | text | nullable object path in the public `avatars` bucket |
 | bio | text | nullable Tutor profile text |
 | credential_summary | text | nullable Tutor profile text |
 | time_zone | varchar(64) | required IANA zone; default Asia/Ho_Chi_Minh |
