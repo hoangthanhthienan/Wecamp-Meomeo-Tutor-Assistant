@@ -456,6 +456,8 @@ Private image upload metadata. It is required because UC21 uploads before Send.
 
 Only uploader sees UPLOADING, READY or FAILED attachment state. A retry changes FAILED to UPLOADING and then READY. Send verifies owner, conversation and READY state, then attaches it to exactly one Message. ATTACHED assets are visible only through authorized conversation access.
 
+The private `chat-images` bucket accepts JPEG, PNG, and WebP, up to 5 MiB per image. The chat upload flow must also validate the image content.
+
 ### P2 notifications
 
 #### notification_outbox
