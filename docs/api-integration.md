@@ -129,19 +129,38 @@ Schedule details contain `date`, `start`, and `end`. Recurring schedules also se
 
 The page loads classes and saved calendar data. `toCalendarLesson()` maps server timestamps, attendance, series, and make-up references to the UI model. Writes trigger a calendar reload. Failed saves preserve the draft, and retries retain the same request ID. Preview checks conflicts before confirmation; backend writes also enforce scheduling rules.
 
-## Student schedule and private-slot booking
+## Student schedule, attendance and tuition
 
-Integration: [Student schedule page](../frontend/src/pages/student/schedule.tsx) → [student-portal-service.ts](../frontend/src/features/student-portal/student-portal-service.ts).
+Integration: [Class page](../frontend/src/pages/student/class-detail.tsx), [Schedule page](../frontend/src/pages/student/schedule.tsx), [Balance page](../frontend/src/pages/student/balance.tsx) and [link prompt](../frontend/src/features/student-portal/link-prompt.tsx) → [student-portal-service.ts](../frontend/src/features/student-portal/student-portal-service.ts) → [student-portal-api.ts](../frontend/src/features/student-portal/student-portal-api.ts).
+
+Access: `STUDENT`, read-only. The account ID comes from the verified session. Every query is limited to enrollments of student profiles linked to that account.
 
 | Service function | Endpoint | Request / response |
 | --- | --- | --- |
-| `listStudentSessions` | `GET /api/student/lessons?from=...&to=...` | Date range; returns `{ items: StudentLessonItem[] }` |
+| `getLinkStatus` | `GET /api/student/link-status` | Returns `{ linked, enrollmentCount }` |
+| `listStudentSessions` | `GET /api/student/lessons?classId=&from=&to=` | All filters optional; returns `{ items: StudentLessonDto[] }`, oldest first |
+| `getStudentBills` | `GET /api/student/bills?classId=` | Optional class; returns `{ items: StudentBillDto[], summary: { total, paid, remaining }, prepaid: [{ classId, className, sessionsLeft }] }`, newest period first |
+
+**Lessons.** `date`, `start` and `end` are Vietnam time (`YYYY-MM-DD`, `HH:mm`). `from` is inclusive and `to` is exclusive; when both are sent, the range can be at most 400 days. Each item has `lessonStatus` (`SCHEDULED`, `COMPLETED`, `CANCELLED`), `attendance` (`PENDING`, `PRESENT`, `ABSENT`, `NO_SHOW`), `makeUpFor` (date of the missed lesson), `cancellationReason` and `tutorNote`. The pages currently load all lessons and do not send `from` or `to`.
+
+**Bills.** Amounts are whole VND as JSON numbers, unlike `/api/billing`, which returns strings. Only issued bills are returned; void bills are left out. `total` already includes the adjustments. A payment covers the full bill, so `status` is `PAID` or `UNPAID`. Bill lines are ordered by lesson date. `quantity` can be a fraction for hourly tuition, and the page shows at most two decimals.
+
+Errors: `400 VALIDATION_ERROR` for an invalid class ID, date or range; `404 NOT_FOUND` for a class the student is not enrolled in, whether or not it exists.
+
+The class page loads the student's classes first, then the lessons and bills of the selected class. The link prompt checks again on every page change and stays hidden if the check fails.
+
+## Student private-slot booking
+
+Not implemented yet. The booking button stays hidden while `BOOKING_AVAILABLE` is `false` in [student-portal-service.ts](../frontend/src/features/student-portal/student-portal-service.ts); the functions below still use mock data.
+
+| Service function | Endpoint | Request / response |
+| --- | --- | --- |
 | `listBookableSlots` | `GET /api/student/availability?from=...&to=...` | Date range; returns slot days with available time ranges and class context |
 | `bookPrivateSlot` | `POST /api/student/bookings` | `{ slotId, classId, requestId }`; returns the saved booking/session state |
 
-Access: `STUDENT`. The backend must scope lessons to linked student records and validate enrollment, class type, slot availability, and tutor conflicts. Booking must reserve the slot and create the corresponding persisted record atomically.
+Access: `STUDENT`. The backend must validate enrollment, class type, slot availability, and tutor conflicts. Booking must reserve the slot and create the corresponding persisted record atomically.
 
-Load sessions and available slots for the visible date range. Submit the selected slot with its class and request ID. After a successful response, reload sessions and slots, navigate to the booked date, and display the status returned by the server. Preserve the selection and display the error if booking fails.
+Load available slots for the visible date range. Submit the selected slot with its class and request ID. After a successful response, reload sessions and slots, navigate to the booked date, and display the status returned by the server. Preserve the selection and display the error if booking fails.
 
 ## Tutor attendance and feedback
 
