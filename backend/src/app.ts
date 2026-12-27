@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 
 import { env } from "./config/env.js";
+import { createLessonNoteRouter } from "./routes/lesson-note-routes.js";
 import { healthRouter } from "./routes/health-routes.js";
 import { profileRouter } from "./routes/profile-routes.js";
 import { rosterRouter } from "./routes/roster-routes.js";
@@ -14,6 +15,7 @@ import { billingRouter } from "./routes/billing-routes.js";
 export const app = express();
 
 app.use(cors({ origin: env.clientOrigin }));
+app.use(createLessonNoteRouter());
 app.use(express.json());
 app.use(healthRouter);
 app.use(profileRouter);

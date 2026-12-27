@@ -1,3 +1,6 @@
+import { reconcileFeedback, remapDraft } from "../lesson-notes/attendance-feedback";
+import type { NoteStudent } from "../../services/lesson-note-service";
+import { LessonNotes, type NoteGuard } from "../lesson-notes/lesson-notes";
 import { useEffect, useState, useRef } from "react";
 import { PageHeader } from "../../components/common/page-header";
 import {
@@ -60,6 +63,8 @@ type Props = {
   studentId?: string;
 };
 export function LessonDetail({ lesson: l, now, service, back, onSaved, studentId }: Props) {
+  const feedback = useRef(new Map<string, NoteStudent>());
+  const noteGuard = useRef<NoteGuard>(null);
   const reason = readOnly(l, now);
   const completed = l.status === "Completed";
   const heading = useRef<HTMLElement>(null);
@@ -95,6 +100,12 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, studentId
     notify("");
   }
   function leave(where: "back" | "cancel") {
+    ask(undefined);
+    if ((where === "back" || !completed) && noteGuard.current) {
+      noteGuard.current.request(() => finishLeaving(where));
+    } else finishLeaving(where);
+  }
+  function finishLeaving(where: "back" | "cancel") {
     drafts.delete(l);
     ask(undefined);
     fail("");
@@ -108,7 +119,9 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, studentId
     saving(true);
     fail("");
     try {
-      const lessons = await service.save(l, draft);
+      const current = await reconcileFeedback(service, l, feedback.current);
+      const lessons = await service.save(current, remapDraft(l, current, draft));
+      feedback.current.clear();
       const saved = lessons.find((item) => item.id === l.id)!;
       drafts.delete(l);
       onSaved(lessons);
@@ -163,6 +176,8 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, studentId
         </small>
       )}
       {!!l.roster.length && (
+        <LessonNotes lessonId={l.id} guard={noteGuard}
+          onSaved={student => feedback.current.set(student.enrollmentId, student)}>{(status, row) => (
         <Card padding="none">
           <div className="att-between att-pad">
             <strong aria-live="polite">
@@ -182,12 +197,14 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, studentId
               </Button>
             )}
           </div>
+          {status && <div className="att-note-tools">{status}</div>}
           {l.roster.toSorted(compareStudents).map((p) => {
             const mark = draft.marks[p.id];
             const link = handoff(l, p);
+            const item = row({ studentId: p.studentId, enrollmentId: p.enrollmentId });
             return (
+              <div key={p.enrollmentId} className={item.editor ? "feedback-selected" : undefined}>
               <div
-                key={p.id}
                 className="att-person att-pad"
                 tabIndex={-1}
                 ref={studentId === p.studentId ? selectedRow : undefined}
@@ -196,6 +213,7 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, studentId
                   <Avatar name={p.name} />
                   <div>
                     <strong>{p.name}</strong>
+                    {item.action}
                     {p.linkedMakeUp && (
                       <small>
                         This absence is linked to a make-up. Resolve that booking before changing it.
@@ -253,9 +271,12 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, studentId
                   </div>
                 )}
               </div>
+              {item.editor}
+              </div>
             );
           })}
         </Card>
+        )}</LessonNotes>
       )}
       {editable && !completed && (
         <>

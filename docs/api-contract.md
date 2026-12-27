@@ -211,7 +211,7 @@ Approval rechecks availability and student status, creates a session with the cu
 ```ts
 type AttendanceInput = {
   status: "present" | "absent" | "no_show";
-  notes: string | null;          // Up to 2000 characters; visible to linked portal users
+  notes: string | null;          // Up to 2000 characters, visible to the linked student
 };
 type Attendance = AttendanceInput & {
   sessionId: string;
@@ -221,9 +221,86 @@ type Attendance = AttendanceInput & {
 };
 ```
 
-PUT replaces the attendance and feedback for one session; repeat submissions update one record rather than append duplicates. A first write requires an active student, a noncancelled session, and startsAt not in the future; it marks the session completed atomically. Existing attendance may be corrected after the student is archived. Missing attendance returns 404; the UI displays that state as unmarked (Pending), not absent. Attendance statuses: `present` (student attended), `absent` (excused — not billed under per-session policy), `no_show` (billable — tutor arrived or slot was held).
+Attendance-only submissions must omit feedback to preserve the current note. An explicit feedback edit shares the same field as section 6.1. PUT replaces the submitted attendance for one session; repeat submissions update one record rather than append duplicates. A first write requires an active student, a noncancelled session, and startsAt not in the future; it marks the session completed atomically. Existing attendance may be corrected after the student is archived. Missing attendance returns 404; the UI displays that state as unmarked (Pending), not absent. Attendance statuses: `present` (student attended), `absent` (excused — not billed under per-session policy), `no_show` (billable — tutor arrived or slot was held).
 
 Corrections preserve an audit record of actor, timestamp, and old/new values. A correction that would make an original session present while it has a noncancelled make-up returns `409 INVALID_STATE`. Fees and reports recalculate from the current attendance; previous values remain in audit history. The list filters by session start time and sorts by that time then session ID.
+
+### 6.1 Student lesson feedback (WM-74)
+
+`LessonParticipant.note` is the same optional plain-text feedback used by attendance. Saving makes the text visible to the corresponding student immediately on their next authorized read. Existing values remain unchanged until edited. No separate publication or deletion action exists. All operations require a verified Bearer session and return `Cache-Control: no-store`. Paths here include the API prefix.
+
+| Role | Method | Path | Success |
+| --- | --- | --- | --- |
+| TUTOR | GET | /api/sessions/:lessonId/notes | 200 lesson with eligible students |
+| TUTOR | GET | /api/sessions/:lessonId/students/:studentId/note | 200 same shape with one student |
+| TUTOR | PUT | /api/sessions/:lessonId/students/:studentId/note | 200 same shape with the saved student |
+| STUDENT | GET | /api/student/sessions/:lessonId/note | 200 own lesson feedback only |
+
+The tutor must own the lesson, class and student. The enrollment must belong to this class and include the lesson day in Asia/Ho_Chi_Minh, inclusive of both boundaries. Existing participants remain eligible after archival when the dates match. Selected and flexible lessons require existing participants. Scheduled class rosters may include active enrollments until a started lesson has attendance marks or financial history. Workshop expansion requires enrollment before the start. A retained historical record alone does not establish eligibility.
+
+**Tutor response example** (identifiers and revision are illustrative)
+
+```json
+{
+  "lessonId": "00000000-0000-4000-8000-000000000002",
+  "className": "Math 9",
+  "tutorName": "Minh Tran",
+  "topic": "Quadratic equations",
+  "startsAt": "2026-07-01T10:00:00.000Z",
+  "endsAt": "2026-07-01T11:30:00.000Z",
+  "students": [{
+    "studentId": "00000000-0000-4000-8000-000000000003",
+    "studentName": "An Nguyen",
+    "enrollmentId": "00000000-0000-4000-8000-000000000013",
+    "participantId": "00000000-0000-4000-8000-000000000020",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "note": null,
+    "noteUpdatedAt": null
+  }]
+}
+```
+
+**PUT example** using the identifiers and opaque revision from GET, including for a first save
+
+```json
+{
+  "enrollmentId": "00000000-0000-4000-8000-000000000013",
+  "participantId": "00000000-0000-4000-8000-000000000020",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "text": "Good progress.\\nReview signs when factoring."
+}
+```
+
+Send exactly those four fields as JSON (32 KiB body limit). Use 1–2,000 Unicode code points after trimming, without NUL. Preserve internal spacing and line breaks. Render as text. Blank input never deletes a note. A saved student has `note: { text: string }` and the current revision. A provisional student has a null participant ID. GET never writes. Only an explicit valid PUT with that null ID and the current revision can create a missing participant. The server rechecks ownership, enrollment and roster eligibility in a serializable transaction. Expansion requires a scheduled CLASS_ROSTER lesson without a slot or make-up source and follows the restrictions above. The new row stores the lesson, enrollment, PENDING status, feedback and the effective PricingTerm snapshot (enrollment override before class default). Fixed monthly, fixed course and one-time workshop fees need no unit snapshot. Missing required pricing returns 409 `NO_PRICING` without creating a row.
+
+Each tutor student row and the student response include `noteUpdatedAt` (ISO 8601 UTC string or null). The server writes `LessonParticipant.note` and `noteUpdatedAt` together for new or changed feedback. The client cannot set the timestamp, author or owner. Trimmed-equivalent submissions return the stored result without a write. Historical feedback remains undated until edited. Omit missing times from the UI and display valid times in Asia/Ho_Chi_Minh. Attendance, pricing and unrelated participant edits must preserve both fields.
+
+ The lesson/enrollment unique constraint prevents duplicate rows. On a uniqueness or serialization race, re-read with authorization and acknowledge only the identical result. Other stale edits return 409 `NOTE_CONFLICT`. Keep the draft, reload and compare before retrying. A temporary service failure returns 503 `NOTE_UNAVAILABLE`.
+
+Saving feedback never marks attendance, confirms delivery, overrides billability, consumes credit or writes bills. Existing billing rules can count a newly persisted PENDING participant after lesson end as unresolved attendance, with no session charge until resolved. This can postpone invoice issuance. Historical retention of a participant with feedback does not bypass enrollment checks.
+
+**Student response example**
+
+```json
+{
+  "id": "00000000-0000-4000-8000-000000000002",
+  "className": "Math 9",
+  "tutorName": "Minh Tran",
+  "startsAt": "2026-07-01T10:00:00.000Z",
+  "endsAt": "2026-07-01T11:30:00.000Z",
+  "topic": "Quadratic equations",
+  "noteUpdatedAt": "2026-07-01T10:35:00.000Z",
+  "tutorNote": "Good progress.\\nReview signs when factoring."
+}
+```
+
+The student endpoint accepts only a lesson ID. It uses the authenticated AppUser's SELF StudentAccess, verifies class, tutor and enrollment dates, and requires exactly one matching participant. No note is represented by `tutorNote: null`. No roster or edit token is returned. No student writes are supported. The tutor name comes from the lesson's persisted owner. No per-edit author is stored. Participant creation and update times describe the whole record.
+
+Invalid input returns 400, missing authentication 401, wrong role 403 and unavailable or mismatched records 404. Internal failures return sanitized errors. Preserve drafts after failed writes.
+
+**Integration status.** WM-54 includes feedback in its attendance revision. Attendance-only writes must omit note fields and keep revision checks. When the detail adapter is available, refresh after feedback edits before submitting marks and accept a newer revision only when the exposed attendance snapshot matches the acknowledged changes. Match by student and enrollment across sorting changes. Move draft marks to the new participant ID only for a verified materialization with matching effective price and feedback. Preserve the delivery choice. Otherwise require review. This branch still uses fixture identifiers for Attendance and Student Schedule. The student dialog refetches on opening a real lesson. Apply the same SELF and date checks to portal list and detail responses before exposing `tutorNote` there. Dashboard Today still uses mock lessons. Enable navigation to the shared lesson editor only after it supplies persisted lesson IDs. For pending Attendance PR #35, ensure explicit feedback changes use the same timestamp rules, include the timestamp in the DTO and compare it during reconciliation. For Student Portal PR #28, apply SELF and lesson-date checks in every list and detail projection and reuse the timestamp and text without duplicate requests.
+
+**Deployment.** Migration `20261227091750_add_lesson_participant_note_updated_at` adds the nullable field without a default or backfill. Review pending migrations and apply the schema change before running any code using the regenerated client. Generate the client, validate the schema, build and test before releasing. A disposable PostgreSQL 17.9 cluster with synthetic Auth and Storage prerequisites passed the eight baseline migrations, this migration, legacy data checks and Prisma feedback persistence and concurrency tests. Shared deployment and live Supabase integration remain unverified.
 
 ## 7. Tuition bills and offline payments (WM-33, WM-34)
 

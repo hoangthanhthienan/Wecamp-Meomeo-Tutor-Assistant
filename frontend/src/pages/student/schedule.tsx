@@ -1,3 +1,4 @@
+import { TutorFeedback } from "../../features/lesson-notes/tutor-feedback";
 import { useEffect, useMemo, useState } from "react";
 
 import { EmptyState } from "../../components/common/empty-state";
@@ -276,6 +277,7 @@ export function StudentSchedulePage() {
         <Dialog
           open
           size="sm"
+          className="student-feedback-dialog"
           title={selectedSession.className}
           description={`${formatDMY(parseISO(selectedSession.date))} · ${selectedSession.start}${selectedSession.end ? ` – ${selectedSession.end}` : ""}`}
           onClose={() => setSelectedSession(null)}
@@ -302,6 +304,7 @@ export function StudentSchedulePage() {
                 </>
               )}
             </dl>
+            <TutorFeedback lessonId={selectedSession.id} />
           </div>
         </Dialog>
       )}
