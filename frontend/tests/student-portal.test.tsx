@@ -362,6 +362,44 @@ describe("StudentBalancePage", () => {
     expect(screen.getByText("No payments recorded yet.")).toBeTruthy();
   });
 
+  it("offers a class that only has prepaid sessions in the class filter", async () => {
+    api.bills = {
+      items: [BILL],
+      summary: { total: 3000000, paid: 3000000, remaining: 0 },
+      prepaid: [{ classId: "cls-adv-cs", className: "Advanced CS 1-on-1", sessionsLeft: 4 }],
+    };
+    render(
+      <MemoryRouter>
+        <StudentBalancePage />
+      </MemoryRouter>,
+    );
+
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("Filter by class"), "Advanced CS 1-on-1");
+    expect(screen.getByText("4 left")).toBeTruthy();
+    expect(screen.getByText(/^No tuition bills yet\./)).toBeTruthy();
+    expect(screen.queryByText("All settled")).toBeNull();
+    expect(screen.queryByText("Course fee")).toBeNull();
+  });
+
+  it("keeps bill amounts in view on a phone by moving date, quantity and price under the item", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }) as never;
+    api.bills = { items: [BILL], summary: { total: 3000000, paid: 3000000, remaining: 0 }, prepaid: [] };
+    render(
+      <MemoryRouter>
+        <StudentBalancePage />
+      </MemoryRouter>,
+    );
+
+    const table = await screen.findByRole("table", { name: "Charges for MeomeoCamp Full-Stack" });
+    expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Item", "Amount"]);
+    expect(within(table).getByRole("cell", { name: /Course fee.*01\/12\/2026 · 1 × 3\.500\.000/ })).toBeTruthy();
+    expect(within(table).getByRole("row", { name: /^Early-bird discount -500\.000/ })).toBeTruthy();
+    expect(within(table).getByRole("row", { name: /^Total 3\.000\.000/ })).toBeTruthy();
+  });
+
   it("shows an empty state before any bill is issued", async () => {
     render(
       <MemoryRouter>

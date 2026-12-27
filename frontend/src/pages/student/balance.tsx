@@ -56,7 +56,7 @@ export function StudentBalancePage() {
 
   const classOptions = useMemo(() => {
     const names = new Map<string, string>();
-    for (const bill of data?.items ?? []) names.set(bill.classId, bill.className);
+    for (const entry of [...(data?.items ?? []), ...(data?.prepaid ?? [])]) names.set(entry.classId, entry.className);
     return [{ value: "", label: "All classes" }, ...[...names].map(([value, label]) => ({ value, label }))];
   }, [data]);
 
@@ -131,7 +131,7 @@ export function StudentBalancePage() {
             <StatCard
               label="Remaining"
               value={formatVND(totals.remaining)}
-              hint={totals.remaining === 0 ? "All settled" : "Across unpaid bills"}
+              hint={bills.length === 0 ? "No bills yet" : totals.remaining === 0 ? "All settled" : "Across unpaid bills"}
               icon="wallet"
             />
             <StatCard label="Paid" value={formatVND(totals.paid)} hint={`Of ${formatVND(totals.total)} billed`} icon="check-circle" />
@@ -140,11 +140,17 @@ export function StudentBalancePage() {
             ))}
           </div>
 
-          <div className="student-bills">
-            {bills.map((bill) => (
-              <BillCard key={bill.id} bill={bill} />
-            ))}
-          </div>
+          {bills.length === 0 ? (
+            <Card padding="lg">
+              <p>No tuition bills yet. They will appear here once your tutor issues them.</p>
+            </Card>
+          ) : (
+            <div className="student-bills">
+              {bills.map((bill) => (
+                <BillCard key={bill.id} bill={bill} />
+              ))}
+            </div>
+          )}
 
           <section className="student-history">
             <h2 className="heading">Payment history</h2>

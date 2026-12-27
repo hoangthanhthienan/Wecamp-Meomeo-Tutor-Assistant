@@ -593,6 +593,8 @@
 .student-history { display: flex; flex-direction: column; gap: var(--space-3); }
 .student-link-prompt { margin-bottom: var(--space-5); }
 .student-bill__note { margin: 0 0 var(--space-3); font: var(--text-body-sm); color: var(--ink-muted); }
+.student-bill__detail { margin-top: 2px; font: var(--text-body-sm); color: var(--ink-muted); }
+.student-bill__detail span { white-space: nowrap; }
 .student-bill__payment { font-weight: 400; color: var(--ink-muted); }
 .student-bills { display: flex; flex-direction: column; gap: var(--space-4); }
 .student-lesson__reason { margin-top: 2px; font: var(--text-body-sm); color: var(--ink-muted); }
