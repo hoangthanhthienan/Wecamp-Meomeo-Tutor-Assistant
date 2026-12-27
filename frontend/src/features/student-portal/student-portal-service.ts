@@ -69,16 +69,6 @@ export type StudentLinkStatus = LinkStatusDto;
 /** Private-slot booking has no backend yet, so the page hides it until it does. */
 export const BOOKING_AVAILABLE: boolean = false;
 
-/** Accent-insensitive normalization (matching PR #13 students search). */
-export function normalizeSearchText(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
-    .toLowerCase();
-}
-
 export function enrollmentStatusOf(
   enrollment: StudentClassItem["enrollment"],
   today = toISO(new Date()),

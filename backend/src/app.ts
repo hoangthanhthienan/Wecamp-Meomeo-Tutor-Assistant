@@ -10,6 +10,7 @@ import { studentClassRouter } from "./routes/student-class-routes.js";
 import { studentPortalRouter } from "./routes/student-portal-routes.js";
 
 import { schedulingRouter } from "./routes/scheduling-routes.js";
+import { billingRouter } from "./routes/billing-routes.js";
 
 export const app = express();
 
@@ -23,3 +24,4 @@ app.use(studentClassRouter);
 app.use(studentPortalRouter);
 
 app.use(schedulingRouter);
+app.use(billingRouter);
