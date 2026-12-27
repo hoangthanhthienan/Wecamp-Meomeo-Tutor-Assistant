@@ -1,8 +1,8 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
-import { Badge, Button, Card, StatCard, StatusBadge } from "../../components/ui";
+import { Badge, Card, StatCard, StatusBadge } from "../../components/ui";
 import {
   DASHBOARD_LINKS,
   getDashboardLessons,
@@ -106,7 +106,6 @@ function PhaseBadge({ lesson, now }: { lesson: DashboardLesson; now: Date }) {
 
 function Lessons() {
   const { state, retry } = useSection(getDashboardLessons);
-  const navigate = useNavigate();
   const now = useNow();
 
   return (
@@ -137,7 +136,7 @@ function Lessons() {
                   {today.map((lesson) => (
                     <li
                       key={lesson.id}
-                      className={`dash-row${lessonPhase(lesson, now) === "cancelled" ? " dash-row--cancelled" : ""}`}
+                      className={`dash-row dash-row--lesson${lessonPhase(lesson, now) === "cancelled" ? " dash-row--cancelled" : ""}`}
                     >
                       <div className="dash-row__main">
                         <span className="dash-row__title">{lesson.className}</span>
@@ -149,29 +148,26 @@ function Lessons() {
                             {lesson.studentCount} {lesson.studentCount === 1 ? "student" : "students"}
                           </span>
                         </span>
-                      </div>
-                      <div className="dash-row__side">
                         <PhaseBadge lesson={lesson} now={now} />
+                      </div>
+                      <div className="dash-row__action">
                         {attendanceAction(lesson, now) === "take" && (
-                          <Button
-                            size="sm"
-                            icon="check"
+                          <Link
+                            className="dash-link"
+                            to={attendanceLessonLink(DASHBOARD_LINKS.attendance, lesson)}
                             aria-label={`Take attendance for ${lesson.className} at ${lesson.startTime}`}
-                            onClick={() => navigate(attendanceLessonLink(DASHBOARD_LINKS.attendance, lesson))}
                           >
                             Take attendance
-                          </Button>
+                          </Link>
                         )}
                         {attendanceAction(lesson, now) === "continue" && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            icon="edit"
+                          <Link
+                            className="dash-link"
+                            to={attendanceLessonLink(DASHBOARD_LINKS.attendance, lesson)}
                             aria-label={`Continue attendance for ${lesson.className} at ${lesson.startTime}`}
-                            onClick={() => navigate(attendanceLessonLink(DASHBOARD_LINKS.attendance, lesson))}
                           >
                             Continue attendance
-                          </Button>
+                          </Link>
                         )}
                       </div>
                     </li>

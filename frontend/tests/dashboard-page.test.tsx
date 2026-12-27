@@ -94,8 +94,8 @@ function freezeClock(h: number, m: number) {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   vi.setSystemTime(new Date(2026, 11, 23, h, m));
 }
-const attendanceButton = (className: string) => screen.queryByRole("button", { name: new RegExp("Take attendance for " + className) });
-const continueButton = (className: string) => screen.queryByRole("button", { name: new RegExp("Continue attendance for " + className) });
+const attendanceButton = (className: string) => screen.queryByRole("link", { name: new RegExp("Take attendance for " + className) });
+const continueButton = (className: string) => screen.queryByRole("link", { name: new RegExp("Continue attendance for " + className) });
 
 it("an upcoming lesson has the Upcoming badge and no Take attendance button", async () => {
   freezeClock(8, 30);
@@ -122,7 +122,7 @@ it("the button follows the lesson: Take for in progress and unmarked-ended, Cont
   expect(attendanceButton("Marking class")).toBeNull();
   const resume = continueButton("Marking class");
   expect(resume).not.toBeNull();
-  expect(resume!.className).toContain("pw-btn--secondary");
+  expect(resume!.getAttribute("href")).toContain("/tutor/attendance?lessonId=c");
   expect(continueButton("Running class")).toBeNull();
   for (const name of ["Cancelled class", "Done class"]) {
     expect(attendanceButton(name)).toBeNull();
