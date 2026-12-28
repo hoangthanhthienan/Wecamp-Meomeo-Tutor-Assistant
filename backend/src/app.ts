@@ -12,6 +12,8 @@ import { studentPortalRouter } from "./routes/student-portal-routes.js";
 import { schedulingRouter } from "./routes/scheduling-routes.js";
 import { billingRouter } from "./routes/billing-routes.js";
 
+import { notificationRouter } from "./routes/notification-routes.js";
+
 export const app = express();
 
 app.use(cors({ origin: env.clientOrigin }));
@@ -25,3 +27,5 @@ app.use(studentPortalRouter);
 
 app.use(schedulingRouter);
 app.use(billingRouter);
+
+app.use(notificationRouter);

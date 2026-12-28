@@ -129,12 +129,13 @@
   border-top: 1px solid var(--line);
 }
 
-.dash-row__side {
-  display: grid;
-  justify-items: end;
-  gap: var(--space-1);
-  font: var(--text-body-sm);
-  color: var(--ink-muted);
+/* Lesson rows: status stays on the left with the details; the attendance action sits at the bottom right. */
+.dash-row--lesson {
+  align-items: flex-end;
+}
+
+.dash-row__action {
+  margin-left: auto;
 }
 
 .dash-row__amount {

@@ -1,3 +1,4 @@
+import { queueNotification } from "./notification-service.js";
 import { ClassStatus, ClassType, type Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 import { ClassError } from "./class-service.js";
@@ -9,7 +10,7 @@ type Db = Prisma.TransactionClient;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const classInclude = {
-  tutor: { select: { fullName: true } },
+  tutor: { select: { fullName: true, avatarPath: true } },
   recurringSchedules: { where: { isActive: true }, orderBy: { weekday: "asc" } },
 } satisfies Prisma.ClassInclude;
 
@@ -80,6 +81,7 @@ export function serializeStudentClass(cls: ClassRow, enrollmentCount: number, mi
     // The code is only shown to people who already have it or are enrolled.
     publicCode: mine ? cls.publicCode : null,
     tutorName: cls.tutor.fullName,
+    tutorAvatarPath: cls.tutor.avatarPath,
     scheduleSummary: summarizeSchedule(cls.classType, cls.recurringSchedules),
     enrollment: mine
       ? { id: mine.id, startsOn: isoDate(mine.startsOn), endsOn: mine.endsOn ? isoDate(mine.endsOn) : null }
@@ -190,6 +192,7 @@ export async function enrollInClass(userId: string, fullName: string, classId: s
 
     const fixedFeeSnapshot = await fixedFeeAtEnrollment(tx, classId, cls.tuitionPolicy, day);
     const enrollment = await tx.enrollment.create({ data: { classId, studentId, startsOn: day, fixedFeeSnapshot } });
+    await queueNotification(tx, "STUDENT_SELF_ENROLLED", `enrollment:self:${enrollment.id}`, [cls.tutorId], "New class enrollment", `${fullName} enrolled in ${cls.name}.`, `/tutor/students?studentId=${studentId}&classId=${cls.id}`);
     return serializeStudentClass(cls, taken + 1, enrollment, day);
   });
 }

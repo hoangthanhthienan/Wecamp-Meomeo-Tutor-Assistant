@@ -8,6 +8,15 @@ type Tx = Prisma.TransactionClient;
 type Change = { scope?: 'one' | 'future'; reason?: string; requestId: string };
 type Move = Change & { startsAt: string; endsAt: string };
 type Makeup = Move & { participantId: string; fee: 'included' | 'additional'; amount?: number };
+function scheduleNotice(className: string, change: string, lessons: Interval[]) {
+  const format = (date: Date) => new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(date);
+  const times = [...lessons].sort((a, b) => +a.startsAt - +b.startsAt)
+    .map(lesson => `${format(lesson.startsAt)} – ${format(lesson.endsAt)}`).join('; ');
+  return `${className}: ${change}. ${times}.`;
+}
 function canonical(value: unknown): string {
   return JSON.stringify(value, (_key, current) => current && typeof current === 'object' && !Array.isArray(current)
     ? Object.fromEntries(Object.entries(current).sort(([a], [b]) => a.localeCompare(b))) : current);
@@ -68,13 +77,13 @@ export function createSchedulingService(db = prisma) {
       await db.$transaction(async tx => {
         const event = await tx.notificationOutbox.findUniqueOrThrow({ where: { id } });
         if (event.status === 'PROCESSED') return;
-        const payload = event.payload as { recipientIds: string[] };
-        await tx.notification.createMany({ data: payload.recipientIds.map(recipientUserId => ({ outboxId: id, recipientUserId, title: 'Schedule updated', body: 'Your lesson schedule has changed.', resourcePath: '/student/schedule' })), skipDuplicates: true });
+        const payload = event.payload as { recipientIds: string[]; body?: string };
+        await tx.notification.createMany({ data: payload.recipientIds.map(recipientUserId => ({ outboxId: id, recipientUserId, title: 'Schedule updated', body: payload.body ?? 'Your lesson schedule has changed.', resourcePath: '/student/schedule' })), skipDuplicates: true });
         await tx.notificationOutbox.update({ where: { id }, data: { status: 'PROCESSED', processedAt: new Date() } });
       });
     } catch { /* Source remains saved; a retry of the request retries pending delivery. */ }
   }
-  async function mutate(tutorId: string, requestId: string, action: string, input: unknown, operation: (tx: Tx) => Promise<{ result: unknown; enrollmentIds: string[]; history?: unknown }>) {
+  async function mutate(tutorId: string, requestId: string, action: string, input: unknown, operation: (tx: Tx) => Promise<{ result: unknown; enrollmentIds: string[]; history?: unknown; body?: string }>) {
     uuid(tutorId); uuid(requestId);
     const dedupeKey = `schedule:${tutorId}:${requestId}`;
     const fingerprint = createHash('sha256').update(canonical({ action, input })).digest('hex');
@@ -87,9 +96,9 @@ export function createSchedulingService(db = prisma) {
             if (payload.fingerprint !== fingerprint) throw new SchedulingError(409, 'IDEMPOTENCY_CONFLICT', 'Request ID already used for another change.');
             return { id: previous.id, result: payload.result };
           }
-          const { result, enrollmentIds, history } = await operation(tx);
+          const { result, enrollmentIds, history, body } = await operation(tx);
           const recipientIds = await recipients(tx, enrollmentIds);
-          const event = await tx.notificationOutbox.create({ data: { eventType: action, dedupeKey, payload: json({ fingerprint, result, recipientIds, history, ...(action === "LESSONS_CREATED" ? { classId: (input as { classId: string }).classId } : {}) }) } });
+          const event = await tx.notificationOutbox.create({ data: { eventType: action, dedupeKey, payload: json({ fingerprint, result, recipientIds, history, body, title: 'Schedule updated', resourcePath: '/student/schedule', ...(action === "LESSONS_CREATED" ? { classId: (input as { classId: string }).classId } : {}) }) } });
           return { id: event.id, result: json(result) };
         }, { isolationLevel: 'Serializable', maxWait: 10_000, timeout: 60_000 });
         await deliver(saved.id); return saved.result;
@@ -191,7 +200,7 @@ export function createSchedulingService(db = prisma) {
         if (participants.length) await tx.lessonParticipant.createMany({ data: participants });
         result.sort((a, b) => +a.startsAt - +b.startsAt);
         const enrollmentIds = [...new Set(participants.map(participant => participant.enrollmentId))];
-        return { result: { items: result }, enrollmentIds };
+        return { result: { items: result }, enrollmentIds, body: scheduleNotice(cls.name, 'Lessons scheduled', intervals) };
       });
     },
     async list(tutorId: string, from: string, to: string) {
@@ -200,7 +209,7 @@ export function createSchedulingService(db = prisma) {
       const range = { startsAt: new Date(from + 'T00:00:00+07:00'), endsAt: new Date(to + 'T00:00:00+07:00') };
       const where = { tutorId, startsAt: { lt: range.endsAt }, endsAt: { gt: range.startsAt } };
       const [items, availability] = await Promise.all([
-        db.lessonSession.findMany({ where, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }], include: { class: { select: { name: true, classType: true, status: true } }, participants: { include: { enrollment: { select: { student: { select: { id: true, fullName: true } } } }, makeUpFor: { select: { lessonSessionId: true, lessonSession: { select: { startsAt: true } } } } } } } }),
+        db.lessonSession.findMany({ where, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }], include: { class: { select: { name: true, classType: true, status: true } }, participants: { include: { enrollment: { select: { student: { select: { id: true, fullName: true, access: { where: { accessType: "SELF" }, take: 1, select: { user: { select: { avatarPath: true } } } } } } } }, makeUpFor: { select: { lessonSessionId: true, lessonSession: { select: { startsAt: true } } } } } } } }),
         db.tutorAvailabilitySlot.findMany({ where: { ...where, isOpen: true }, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }] }),
       ]);
       // Creation events keep multi-weekday series and tutor-owned availability
@@ -266,15 +275,15 @@ export function createSchedulingService(db = prisma) {
           if (item.availabilitySlotId) await tx.tutorAvailabilitySlot.update({ where: { id: item.availabilitySlotId }, data: { startsAt: item.startsAt, endsAt: item.endsAt } });
           result.push(await tx.lessonSession.update({ where: { id: item.id }, data: { startsAt: item.startsAt, endsAt: item.endsAt } }));
         }
-        return { result: { items: result }, enrollmentIds, history: { before: lessons, reason: input.reason } };
+        return { result: { items: result }, enrollmentIds, history: { before: lessons, reason: input.reason }, body: scheduleNotice(lesson.class.name, 'Lessons rescheduled', moved) };
       });
     },
     async cancel(tutorId: string, lessonId: string, input: Change) {
       if (typeof input.reason !== 'string' || !input.reason.trim() || input.reason.length > 2000) invalid('Cancellation reason is required (max 2000 characters).');
       return mutate(tutorId, input.requestId, 'LESSONS_CANCELLED', { lessonId, ...input }, async tx => {
-        const { lessons } = await selected(tx, tutorId, lessonId, input.scope);
+        const { lesson, lessons } = await selected(tx, tutorId, lessonId, input.scope);
         await tx.lessonSession.updateMany({ where: { id: { in: lessons.map(l => l.id) } }, data: { status: 'CANCELLED', cancellationReason: input.reason!.trim() } });
-        return { result: { ids: lessons.map(l => l.id), status: 'CANCELLED' }, enrollmentIds: lessons.flatMap(l => l.participants.map(p => p.enrollmentId)), history: lessons };
+        return { result: { ids: lessons.map(l => l.id), status: 'CANCELLED' }, enrollmentIds: lessons.flatMap(l => l.participants.map(p => p.enrollmentId)), history: lessons, body: scheduleNotice(lesson.class.name, 'Lessons cancelled', lessons) };
       });
     },
     async makeup(tutorId: string, lessonId: string, input: Makeup) {
@@ -293,7 +302,7 @@ export function createSchedulingService(db = prisma) {
         if (await tx.lessonParticipant.count({ where: { makeUpForParticipantId: absence.id, lessonSession: { status: { not: 'CANCELLED' } } } })) throw new SchedulingError(409, 'INVALID_STATE', 'This absence already has a make-up.');
         await noConflicts(tx, tutorId, [interval]);
         const result = await tx.lessonSession.create({ data: { classId: original.classId, tutorId, ...interval, rosterMode: 'SELECTED_PARTICIPANTS', participants: { create: { enrollmentId: absence.enrollmentId, makeUpForParticipantId: absence.id, billabilityOverride: input.fee === 'additional', unitRateSnapshot: RATE_POLICIES.includes(original.class.tuitionPolicy) ? (input.fee === 'additional' ? BigInt(input.amount!) : 0n) : null } } } });
-        return { result, enrollmentIds: [absence.enrollmentId], history: { originalLessonId: lessonId, participantId: absence.id, fee: input.fee } };
+        return { result, enrollmentIds: [absence.enrollmentId], history: { originalLessonId: lessonId, participantId: absence.id, fee: input.fee }, body: scheduleNotice(original.class.name, 'Make-up lesson scheduled', [interval]) };
       });
     },
   };

@@ -68,6 +68,25 @@ export function splitLessons(
   };
 }
 
+export type AttendanceAction = "take" | "continue";
+
+/**
+ * The attendance button shows from the start of today's lesson, and stays after it ends until the
+ * tutor confirms it. Not before it starts, and not for cancelled or completed lessons.
+ * "continue" once the tutor has already marked someone, otherwise "take".
+ */
+export function attendanceAction(lesson: DashboardLesson, now: Date): AttendanceAction | null {
+  if (lesson.date !== toISO(now)) return null;
+  const phase = lessonPhase(lesson, now);
+  if (phase !== "in-progress" && phase !== "awaiting-confirmation") return null;
+  return lesson.attendanceStarted ? "continue" : "take";
+}
+
+/** True when the lesson is open for attendance and marking has not started yet. */
+export function canTakeAttendance(lesson: DashboardLesson, now: Date): boolean {
+  return attendanceAction(lesson, now) === "take";
+}
+
 /** The first of today's lessons that has not finished and is not cancelled. */
 export function pickNextLesson(today: DashboardLesson[], now: Date): DashboardLesson | undefined {
   return [...today]

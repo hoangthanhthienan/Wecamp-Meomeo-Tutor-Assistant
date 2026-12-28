@@ -34,6 +34,7 @@ export type StudentClassItem = {
   selfEnrollmentEnabled: boolean;
   publicCode: string | null;
   tutorName: string;
+  tutorAvatarPath?: string | null;
   scheduleSummary: string;
   /** Enrollment dates ("yyyy-mm-dd", inclusive) when enrolled; null for open discoverable classes. */
   enrollment: {
@@ -47,6 +48,7 @@ export type StudentLessonItem = CalendarSession & {
   classId: string;
   className: string;
   tutorName: string;
+  tutorAvatarPath?: string | null;
   topic?: string;
   /** Missing for mock bookings that have not been saved yet. */
   lessonStatus?: LessonStatusDto;
