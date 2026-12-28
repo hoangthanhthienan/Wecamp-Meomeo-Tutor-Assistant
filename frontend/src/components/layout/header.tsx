@@ -87,7 +87,6 @@ export function Header({ onMenuClick, userName = "Tutor" }: HeaderProps) {
             </button>
           )}
         />
-        <Button variant="ghost" loading={busy} onClick={handleSignOut}>Sign out</Button>
       </div>
     </header>
   );
