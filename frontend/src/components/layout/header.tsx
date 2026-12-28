@@ -1,3 +1,4 @@
+import { Notifications } from "./notifications";
 import { GlobalSearch } from "./global-search";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -60,6 +61,7 @@ export function Header({ onMenuClick, userName = "Tutor" }: HeaderProps) {
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           onClick={toggleTheme}
         />
+        {profile && <Notifications key={profile.id} />}
         {error && <span role="alert">{error}</span>}
         <Menu
           className="layout-header__account"
