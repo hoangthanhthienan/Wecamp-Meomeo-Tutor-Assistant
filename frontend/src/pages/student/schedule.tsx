@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
 import {
   Avatar,
@@ -225,12 +224,13 @@ export function StudentSchedulePage() {
             </div>
           </div>
 
-          {filteredSessions.length === 0 ? (
-            <EmptyState
-              title="No sessions scheduled"
-              body="Lessons your tutor schedules for your classes will appear here."
-            />
-          ) : view === "week" ? (
+          {filteredSessions.length === 0 && (
+            <Banner title="No sessions scheduled">
+              Lessons your tutor schedules for your classes will appear here.
+            </Banner>
+          )}
+
+          {view === "week" ? (
             <WeekGrid
               weekStart={anchorDate}
               today={todayIso}

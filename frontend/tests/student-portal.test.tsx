@@ -14,6 +14,8 @@ import type {
 import {
   createInitialClasses,
   lessonDisplayStatus,
+  nextLessonByClass,
+  toStudentLesson,
   resetStudentPortalMockStore,
   type StudentClassItem,
 } from "../src/features/student-portal/student-portal-service";
@@ -56,12 +58,14 @@ const today = toISO(new Date());
 const api = vi.hoisted(() => ({
   linked: true,
   lessons: [] as StudentLessonDto[],
+  lessonsFail: false,
   bills: { items: [], summary: { total: 0, paid: 0, remaining: 0 }, prepaid: [] } as StudentBillsDto,
   requests: [] as string[],
 }));
 vi.mock("../src/features/student-portal/student-portal-api", () => ({
   fetchLinkStatus: async () => ({ linked: api.linked, enrollmentCount: api.linked ? 1 : 0 }),
-  fetchStudentLessons: async ({ classId }: { classId?: string } = {}) => {
+  fetchStudentLessons: async ({ classId }: { classId?: string; from?: string } = {}) => {
+    if (api.lessonsFail) throw new Error("offline");
     api.requests.push(`lessons:${classId ?? "all"}`);
     return api.lessons.filter((l) => !classId || l.classId === classId);
   },
@@ -95,6 +99,7 @@ beforeEach(() => {
   classes = createInitialClasses();
   api.linked = true;
   api.lessons = [];
+  api.lessonsFail = false;
   api.bills = { items: [], summary: { total: 0, paid: 0, remaining: 0 }, prepaid: [] };
   api.requests = [];
   window.matchMedia = vi.fn().mockReturnValue({
@@ -206,6 +211,34 @@ describe("StudentClassesPage", () => {
   });
 });
 
+describe("next lesson on class cards", () => {
+  it("shows the next scheduled lesson, not cancelled ones", async () => {
+    api.lessons = [
+      lesson({ id: "off", date: "2099-01-05", lessonStatus: "CANCELLED" }),
+      lesson({ id: "next", date: "2099-01-06" }),
+      lesson({ id: "later", date: "2099-01-08" }),
+    ];
+    render(<MemoryRouter><StudentClassesPage /></MemoryRouter>);
+    expect(await screen.findByText("Next lesson: 06/01/2099 · 19:30")).toBeTruthy();
+    expect(screen.getAllByText(/^Next lesson/)).toHaveLength(1);
+  });
+
+  it("still lists the classes when lessons cannot be loaded", async () => {
+    api.lessonsFail = true;
+    render(<MemoryRouter><StudentClassesPage /></MemoryRouter>);
+    expect(await screen.findByText("MeomeoCamp Full-Stack")).toBeTruthy();
+    expect(screen.queryByText(/^Next lesson/)).toBeNull();
+  });
+
+  it("skips a lesson that already started today", () => {
+    const lessons = [
+      lesson({ id: "started", date: "2026-12-28", start: "08:00" }),
+      lesson({ id: "tonight", date: "2026-12-28", start: "19:30" }),
+    ].map(toStudentLesson);
+    expect(nextLessonByClass(lessons, new Date(2026, 11, 28, 9, 0)).get("cls-fullstack")?.id).toBe("tonight");
+  });
+});
+
 describe("StudentSchedulePage", () => {
   it("shows saved lessons with attendance and hides booking until its API exists", async () => {
     api.lessons = [
@@ -280,13 +313,16 @@ describe("StudentSchedulePage", () => {
     expect(hours.at(-1)).toBe("21:00");
   });
 
-  it("says so when there are no lessons", async () => {
+  it("keeps the calendar and says so when there are no lessons", async () => {
     render(
       <MemoryRouter>
         <StudentSchedulePage />
       </MemoryRouter>,
     );
     expect(await screen.findByText("No sessions scheduled")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Week schedule" })).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole("radio", { name: "Month" }));
+    expect(screen.getByText("No lessons scheduled for this day.")).toBeTruthy();
   });
 });
 
@@ -369,9 +405,21 @@ describe("Header breadcrumb", () => {
     );
     expect(screen.getByText("Student / Classes")).toBeTruthy();
   });
+
+  it("names the tuition page like the menu does", () => {
+    render(<MemoryRouter initialEntries={["/student/balance"]}><Header /></MemoryRouter>);
+    expect(screen.getByText("Student / My Tuition")).toBeTruthy();
+  });
 });
 
 describe("StudentBalancePage", () => {
+  it("does not highlight Remaining once everything is paid", async () => {
+    api.bills = { items: [BILL], summary: { total: 3000000, paid: 3000000, remaining: 0 }, prepaid: [] };
+    render(<MemoryRouter><StudentBalancePage /></MemoryRouter>);
+    expect((await screen.findByText("All settled")).closest(".pw-card--accent")).toBeNull();
+    expect(screen.queryByText(/Pay your tutor/)).toBeNull();
+  });
+
   it("lists bills with paid and remaining amounts and the payment history", async () => {
     api.bills = {
       items: [BILL, { ...BILL, id: "bill-2", classId: "cls-adv-cs", className: "Advanced CS 1-on-1", items: [{ id: "it-2", type: "SESSION", description: "1-on-1 lesson (80 min)", date: "2026-12-06", quantity: 1.3333333333333333, unitAmount: 300000, amount: 400000 }], adjustments: [], payment: null, total: 400000, paid: 0, remaining: 400000, status: "UNPAID" }],
@@ -387,6 +435,9 @@ describe("StudentBalancePage", () => {
     expect(await screen.findByRole("heading", { name: "Payment history" })).toBeTruthy();
     expect(screen.getByText("4 left")).toBeTruthy();
     expect(screen.getByText("Unpaid")).toBeTruthy();
+    expect(screen.getByText("1 unpaid bill · Pay your tutor directly").closest(".pw-card--accent")).toBeTruthy();
+    // Only the unpaid bill explains how to pay.
+    expect(screen.getAllByText(/Pay your tutor directly by bank/)).toHaveLength(1);
     const history = screen.getByRole("table", { name: "Payment history" });
     expect(within(history).getByText("Paid")).toBeTruthy();
 

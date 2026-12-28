@@ -131,7 +131,7 @@ The page loads classes and saved calendar data. `toCalendarLesson()` maps server
 
 ## Student schedule, attendance and tuition
 
-Integration: [Class page](../frontend/src/pages/student/class-detail.tsx), [Schedule page](../frontend/src/pages/student/schedule.tsx), [Balance page](../frontend/src/pages/student/balance.tsx) and [link prompt](../frontend/src/features/student-portal/link-prompt.tsx) → [student-portal-service.ts](../frontend/src/features/student-portal/student-portal-service.ts) → [student-portal-api.ts](../frontend/src/features/student-portal/student-portal-api.ts).
+Integration: [Class page](../frontend/src/pages/student/class-detail.tsx), [Schedule page](../frontend/src/pages/student/schedule.tsx), [My Tuition page](../frontend/src/pages/student/balance.tsx) and [link prompt](../frontend/src/features/student-portal/link-prompt.tsx) → [student-portal-service.ts](../frontend/src/features/student-portal/student-portal-service.ts) → [student-portal-api.ts](../frontend/src/features/student-portal/student-portal-api.ts).
 
 Access: `STUDENT`, read-only. The account ID comes from the verified session. Every query is limited to enrollments of student profiles linked to that account.
 
@@ -141,7 +141,7 @@ Access: `STUDENT`, read-only. The account ID comes from the verified session. Ev
 | `listStudentSessions` | `GET /api/student/lessons?classId=&from=&to=` | All filters optional; returns `{ items: StudentLessonDto[] }`, oldest first |
 | `getStudentBills` | `GET /api/student/bills?classId=` | Optional class; returns `{ items: StudentBillDto[], summary: { total, paid, remaining }, prepaid: [{ classId, className, sessionsLeft }] }`, newest period first |
 
-**Lessons.** `date`, `start` and `end` are Vietnam time (`YYYY-MM-DD`, `HH:mm`). `from` is inclusive and `to` is exclusive; when both are sent, the range can be at most 400 days. Each item has `lessonStatus` (`SCHEDULED`, `COMPLETED`, `CANCELLED`), `attendance` (`PENDING`, `PRESENT`, `ABSENT`, `NO_SHOW`), `makeUpFor` (date of the missed lesson), `cancellationReason` and `tutorNote`. The pages currently load all lessons and do not send `from` or `to`. Lessons outside the enrollment dates (both inclusive) are left out unless the tutor already recorded attendance, a note or a charge, or the lesson is a make-up. The pages show `NO_SHOW` as "No-show", separate from "Absent".
+**Lessons.** `date`, `start` and `end` are Vietnam time (`YYYY-MM-DD`, `HH:mm`). `from` is inclusive and `to` is exclusive; when both are sent, the range can be at most 400 days. Each item has `lessonStatus` (`SCHEDULED`, `COMPLETED`, `CANCELLED`), `attendance` (`PENDING`, `PRESENT`, `ABSENT`, `NO_SHOW`), `makeUpFor` (date of the missed lesson), `cancellationReason` and `tutorNote`. The Schedule and class pages load all lessons. The Classes page sends today as `from` to show the next lesson on each card. Lessons outside the enrollment dates (both inclusive) are left out unless the tutor already recorded attendance, a note or a charge, or the lesson is a make-up. The pages show `NO_SHOW` as "No-show", separate from "Absent".
 
 **Bills.** Amounts are whole VND as JSON numbers, unlike `/api/billing`, which returns strings. Only issued bills are returned; void bills are left out. `total` already includes the adjustments. A payment covers the full bill, so `status` is `PAID` or `UNPAID`. Bill lines are ordered by lesson date. `quantity` can be a fraction for hourly tuition, and the page shows at most two decimals.
 

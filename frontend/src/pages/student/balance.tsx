@@ -4,6 +4,7 @@ import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
 import { Banner, Card, Select, StatCard, StatusBadge, Table, type TableColumn } from "../../components/ui";
 import { BillCard } from "../../features/student-portal/bill-card";
+import { RemainingCard } from "../../features/student-portal/remaining-card";
 import {
   getStudentBills,
   type StudentBillsSummary,
@@ -65,7 +66,7 @@ export function StudentBalancePage() {
     [data, classId],
   );
   const totals = useMemo(
-    () => bills.reduce((sum, b) => ({ total: sum.total + b.total, paid: sum.paid + b.paid, remaining: sum.remaining + b.remaining }), { total: 0, paid: 0, remaining: 0 }),
+    () => bills.reduce((sum, b) => ({ total: sum.total + b.total, paid: sum.paid + b.paid }), { total: 0, paid: 0 }),
     [bills],
   );
   const payments = useMemo<PaymentRow[]>(
@@ -90,7 +91,7 @@ export function StudentBalancePage() {
   return (
     <>
       <PageHeader
-        title="Balance"
+        title="My Tuition"
         description="Your tuition bills, payments and what is still owed."
         actions={
           classOptions.length > 2 ? (
@@ -108,12 +109,12 @@ export function StudentBalancePage() {
 
       {status === "loading" && (
         <Card padding="lg">
-          <p>Loading balance…</p>
+          <p>Loading tuition…</p>
         </Card>
       )}
 
       {status === "error" && (
-        <Banner tone="danger" title="Could not load tuition balance">
+        <Banner tone="danger" title="Could not load your tuition">
           Refresh the page to try again.
         </Banner>
       )}
@@ -128,12 +129,7 @@ export function StudentBalancePage() {
       {status === "ready" && data && (data.items.length > 0 || prepaid.length > 0) && (
         <div className="student-section">
           <div className="student-stats-grid">
-            <StatCard
-              label="Remaining"
-              value={formatVND(totals.remaining)}
-              hint={bills.length === 0 ? "No bills yet" : totals.remaining === 0 ? "All settled" : "Across unpaid bills"}
-              icon="wallet"
-            />
+            <RemainingCard bills={bills} />
             <StatCard label="Paid" value={formatVND(totals.paid)} hint={`Of ${formatVND(totals.total)} billed`} icon="check-circle" />
             {prepaid.map((p) => (
               <StatCard key={p.classId} label="Prepaid sessions" value={`${p.sessionsLeft} left`} hint={p.className} icon="repeat" />

@@ -5,6 +5,7 @@ import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
 import { Avatar, Banner, Button, Card, StatCard, StatusBadge, Tabs } from "../../components/ui";
 import { BillCard } from "../../features/student-portal/bill-card";
+import { RemainingCard } from "../../features/student-portal/remaining-card";
 import { AttendanceHistoryTable, LessonScheduleTable } from "../../features/student-portal/lesson-lists";
 import {
   attendanceCounts,
@@ -143,12 +144,7 @@ export function StudentClassDetailPage() {
             <div className="student-stats-grid">
               <StatCard label="Total billed" value={formatVND(bills.summary.total)} icon="file" />
               <StatCard label="Paid" value={formatVND(bills.summary.paid)} icon="check-circle" />
-              <StatCard
-                label="Remaining"
-                value={formatVND(bills.summary.remaining)}
-                hint={bills.summary.remaining === 0 ? "All settled" : undefined}
-                icon="wallet"
-              />
+              <RemainingCard bills={bills.items} />
               {bills.prepaid.map((p) => (
                 <StatCard key={p.classId} label="Prepaid sessions" value={`${p.sessionsLeft} left`} icon="repeat" />
               ))}

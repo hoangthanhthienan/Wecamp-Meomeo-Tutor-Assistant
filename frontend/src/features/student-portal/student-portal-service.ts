@@ -2,7 +2,7 @@
 // backend; only private-slot booking is still mock data until its API exists.
 
 import type { CalendarSession, SessionStatus } from "../../components/ui";
-import { addDays, mondayOf, toISO } from "../../lib/date";
+import { addDays, mondayOf, pad2, toISO } from "../../lib/date";
 import { fetchClassByCode, fetchStudentClasses, postEnrollment } from "./student-class-api";
 import {
   fetchLinkStatus,
@@ -259,6 +259,17 @@ export function isPastLesson(lesson: StudentLessonItem, today = toISO(new Date()
   return lesson.lessonStatus === "COMPLETED" || lesson.date < today;
 }
 
+/** The next lesson still to start in each class, by class id. Expects lessons oldest first, as the API returns them. */
+export function nextLessonByClass(lessons: StudentLessonItem[], now = new Date()): Map<string, StudentLessonItem> {
+  const current = `${toISO(now)} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  const next = new Map<string, StudentLessonItem>();
+  for (const lesson of lessons) {
+    if (lesson.lessonStatus !== "SCHEDULED" || `${lesson.date} ${lesson.start}` < current) continue;
+    if (!next.has(lesson.classId)) next.set(lesson.classId, lesson);
+  }
+  return next;
+}
+
 /** Counts per attendance result for the summary cards. */
 export function attendanceCounts(lessons: StudentLessonItem[]) {
   return lessons.reduce(
@@ -277,8 +288,8 @@ export async function getLinkStatus(): Promise<StudentLinkStatus> {
   return fetchLinkStatus();
 }
 
-export async function listStudentSessions(classId?: string): Promise<StudentLessonItem[]> {
-  const lessons = await fetchStudentLessons({ classId });
+export async function listStudentSessions(classId?: string, from?: string): Promise<StudentLessonItem[]> {
+  const lessons = await fetchStudentLessons({ classId, from });
   return lessons.map(toStudentLesson);
 }
 

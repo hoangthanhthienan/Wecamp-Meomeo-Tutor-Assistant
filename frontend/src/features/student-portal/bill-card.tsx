@@ -27,6 +27,12 @@ export function BillCard({ bill }: { bill: StudentBill }) {
         <StatusBadge status={BILL_STATUS[bill.status]} />
       </header>
       {bill.note && <p className="student-bill__note">{bill.note}</p>}
+      {bill.status === "UNPAID" && (
+        <p className="student-bill__pay">
+          Issued on <span className="pw-num">{formatDMY(new Date(bill.issuedAt))}</span>. Pay your tutor directly by bank
+          transfer or cash. This bill changes to Paid once your tutor records the payment.
+        </p>
+      )}
       <div className="pw-fee__scroll">
         <table className="pw-table">
           <caption className="pw-visually-hidden">{`Charges for ${bill.className}`}</caption>
