@@ -24,8 +24,12 @@ import {
   enrollInClass,
   enrollmentStatusOf,
   listStudentClasses,
+  listStudentSessions,
+  nextLessonByClass,
   type StudentClassItem,
+  type StudentLessonItem,
 } from "../../features/student-portal/student-portal-service";
+import { formatDMY, parseISO, toISO } from "../../lib/date";
 import { formatVND } from "../../lib/format";
 import { CLASS_TYPE_LABELS, TUITION_POLICY_SHORT } from "../../services/class-service";
 import { getImageSources } from "../../services/storage-service";
@@ -49,6 +53,7 @@ function cardBadge(item: StudentClassItem): { label: string; tone: BadgeTone } {
 export function StudentClassesPage() {
   const navigate = useNavigate();
   const [classes, setClasses] = useState<StudentClassItem[]>([]);
+  const [nextLessons, setNextLessons] = useState<Map<string, StudentLessonItem>>(new Map());
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [tab, setTab] = useState("enrolled");
   const [query, setQuery] = useState("");
@@ -79,6 +84,22 @@ export function StudentClassesPage() {
   }, []);
 
   const enrolledClasses = useMemo(() => classes.filter((c) => c.enrollment !== null), [classes]);
+  const enrolledCount = enrolledClasses.length;
+
+  // Extra detail on the cards, so a failure here must not hide the classes.
+  useEffect(() => {
+    if (enrolledCount === 0) return;
+    let cancelled = false;
+    listStudentSessions(undefined, toISO(new Date()))
+      .then((lessons) => {
+        if (!cancelled) setNextLessons(nextLessonByClass(lessons));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [enrolledCount]);
+
   const openClasses = useMemo(
     () => classes.filter((c) => c.enrollment === null && c.selfEnrollmentEnabled),
     [classes],
@@ -89,6 +110,12 @@ export function StudentClassesPage() {
     () => fuzzySearch(activeList, query, item => [item.name, item.subject, item.tutorName]),
     [activeList, query],
   );
+
+  // Enrolled classes open their own page with schedule, attendance and tuition.
+  function openCard(cls: StudentClassItem) {
+    if (cls.enrollment) navigate(`/student/classes/${cls.id}`);
+    else setSelected(cls);
+  }
 
   async function handleEnroll(classId: string) {
     const updated = await enrollInClass(classId);
@@ -106,7 +133,7 @@ export function StudentClassesPage() {
         id: Date.now(),
         tone: "success",
         title: `Enrolled in ${updated.name}`,
-        body: "This class now appears in your portal and schedule.",
+        body: "Open it to see its schedule, attendance and tuition.",
       },
     ]);
   }
@@ -188,6 +215,7 @@ export function StudentClassesPage() {
               {visible.map((cls) => {
                 const badge = cardBadge(cls);
                 const isPrivate = cls.classType === "FIXED_PRIVATE" || cls.classType === "FLEXIBLE_PRIVATE";
+                const next = nextLessons.get(cls.id);
                 const capacity = cls.capacity != null ? String(cls.capacity) : isPrivate ? "1" : "∞";
                 return (
                   <Card key={cls.id} padding="none" className="class-card">
@@ -216,11 +244,11 @@ export function StudentClassesPage() {
                       className="class-card__body"
                       role="button"
                       tabIndex={0}
-                      onClick={() => setSelected(cls)}
+                      onClick={() => openCard(cls)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          setSelected(cls);
+                          openCard(cls);
                         }
                       }}
                     >
@@ -243,6 +271,12 @@ export function StudentClassesPage() {
                           <Icon name="clock" size={13} />
                           {cls.scheduleSummary}
                         </span>
+                        {next && (
+                          <span className="class-card__schedule-hint pw-num">
+                            <Icon name="calendar" size={13} />
+                            Next lesson: {formatDMY(parseISO(next.date))} · {next.start}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </Card>
@@ -257,9 +291,9 @@ export function StudentClassesPage() {
         <ClassDetailDialog
           item={selected}
           onEnroll={handleEnroll}
-          onOpenSchedule={() => {
+          onOpenClass={() => {
             setSelected(null);
-            navigate("/student/schedule");
+            navigate(`/student/classes/${selected.id}`);
           }}
           onClose={() => setSelected(null)}
         />

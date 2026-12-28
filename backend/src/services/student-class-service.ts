@@ -44,7 +44,7 @@ export function summarizeSchedule(
   schedules: { weekday: number; startTime: Date; endTime: Date }[],
 ): string {
   if (classType === ClassType.FLEXIBLE_PRIVATE) return "Flexible · Book available slots";
-  if (schedules.length === 0) return "Schedule to be announced";
+  if (schedules.length === 0) return "No fixed weekly schedule";
   const first = schedules[0];
   const sameTime = schedules.every(
     (s) => clock(s.startTime) === clock(first.startTime) && clock(s.endTime) === clock(first.endTime),
