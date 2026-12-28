@@ -25,14 +25,29 @@ export function mockLessons(now: Date): DashboardLesson[] {
     studentCount: number,
     status: DashboardLesson["status"] = "scheduled",
   ): DashboardLesson => ({ id, classId, date: day(offset), startTime, endTime, className, studentCount, status });
+  // Today's lessons sit around the current time, so every state can be seen at any hour:
+  // finished and confirmed, ended and still unmarked, ended and being marked, in progress, upcoming, cancelled.
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const anchor = nowMinutes - (nowMinutes % 5);
+  const clock = (minutes: number) => `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+  const todaysLessons = (): DashboardLesson[] =>
+    [
+      { from: -420, to: -360, id: "early", classId: "club", name: "Conversation club", students: 2, status: "completed" as const },
+      { from: -300, to: -240, id: "english", classId: "english-a1", name: "English A1", students: 4, started: true },
+      { from: -180, to: -120, id: "course", classId: "writing", name: "Academic writing", students: 4 },
+      { from: -30, to: 30, id: "speaking", classId: "speaking", name: "IELTS speaking", students: 1 },
+      { from: 60, to: 120, id: "piano", classId: "piano", name: "Piano practice", students: 1 },
+      { from: 150, to: 210, id: "math", classId: "algebra", name: "Algebra", students: 1, status: "cancelled" as const },
+      { from: 240, to: 300, id: "unbooked", classId: "speaking", name: "IELTS speaking", students: 1 },
+    ]
+      // Near midnight the lessons that would fall outside today are left out.
+      .filter((item) => anchor + item.from >= 0 && anchor + item.to <= 24 * 60 - 1)
+      .map((item) => ({
+        ...lesson(item.id, item.classId, 0, clock(anchor + item.from), clock(anchor + item.to), item.name, item.students, item.status),
+        ...(item.started ? { attendanceStarted: true } : {}),
+      }));
   return [
-    lesson("early", "club", 0, "07:00", "08:00", "Conversation club", 2, "completed"),
-    lesson("english", "english-a1", 0, "08:00", "09:00", "English A1", 4),
-    lesson("course", "writing", 0, "09:00", "10:00", "Academic writing", 4, "completed"),
-    lesson("speaking", "speaking", 0, "11:00", "12:00", "IELTS speaking", 1),
-    lesson("piano", "piano", 0, "13:00", "14:00", "Piano practice", 1),
-    lesson("math", "algebra", 0, "14:00", "15:00", "Algebra", 1, "cancelled"),
-    lesson("unbooked", "speaking", 0, "16:00", "17:00", "IELTS speaking", 1),
+    ...todaysLessons(),
     lesson("next", "english-a1", 1, "08:00", "09:00", "English A1", 2),
     lesson("piano-follow-up", "piano", 2, "13:00", "14:00", "Piano practice", 1),
   ];
