@@ -50,9 +50,13 @@ function fixture() {
 }
 test('AC-08.01 rescheduling one occurrence updates only its ID', async () => {
   const f = fixture();
+  Object.assign(f.original.class, { name: 'English conversation' });
   await f.service.reschedule(tutor, lessonId, { ...interval, requestId, scope: 'one' });
   assert.equal(f.writes.filter(w => w.kind === 'update').length, 1);
   assert.equal(f.original.startsAt.toISOString(), '2090-01-02T02:00:00.000Z');
+  const notices = f.writes.find(w => w.kind === 'notification')!.data as { body: string; resourcePath: string }[];
+  assert.equal(notices[0].body, 'English conversation: Lessons rescheduled. 04/01/2090, 09:00 – 04/01/2090, 10:00.');
+  assert.equal(notices[0].resourcePath, '/student/schedule');
 });
 test('AC-08.02 cancellation writes no finance; request replay changes nothing twice', async () => {
   const f = fixture();

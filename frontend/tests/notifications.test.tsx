@@ -13,6 +13,9 @@ it("fetches on mount and opening, without a refresh button, and marks all read",
   await screen.findByRole("button", { name: "Notifications, 1 unread" });
   fireEvent.click(screen.getByRole("button", { name: "Notifications, 1 unread" }));
   expect(await screen.findByText("New enrollment")).toBeTruthy();
+  const timestamp = document.querySelector('time')!;
+  expect(timestamp.textContent).toMatch(/^27\/12\/2026, \d{2}:\d{2}$/);
+  expect(timestamp.getAttribute('datetime')).toBe(page.items[0].createdAt);
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));

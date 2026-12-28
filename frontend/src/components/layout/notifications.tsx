@@ -1,4 +1,5 @@
 import { Icon } from "../ui/icon";
+import { formatDateTime } from "../../lib/date";
 import { Menu } from "../ui/menu";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -77,7 +78,6 @@ export function Notifications() {
     <Dialog className="notifications-panel" open={open} title="Notifications" size="sm" onClose={() => setOpen(false)} footer={
       <Button variant="ghost" disabled={!count || busy} onClick={() => { void mark(); }}>Mark all as read</Button>
     }>
-      {busy && <p role="status">Loading notifications...</p>}
       {error && <div role="alert">{error} <Button variant="ghost" onClick={() => { if (failedRead.current) void mark(failedRead.current.item, failedRead.current.action); else void refresh(); }}>Retry</Button></div>}
       {!busy && !error && !items.length && <p>No notifications yet.</p>}
       <ul className="notification-list">{items.map(item => <li key={item.id} className="notification-card" data-unread={!item.readAt}>
@@ -86,7 +86,7 @@ export function Notifications() {
           <span>{item.body}</span>
         </button>
         <div className="notification-meta">
-          <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
+          <time dateTime={item.createdAt}>{formatDateTime(new Date(item.createdAt))}</time>
           <Menu label={`Notification actions: ${item.title}`} items={[
             { label: item.readAt ? "Mark as unread" : "Mark as read", disabled: busy, onSelect: () => { void mark(item, item.readAt ? "unread" : "read"); } },
             { label: "Delete", icon: "trash", tone: "danger", disabled: busy, onSelect: () => { void mark(item, "delete"); } },
