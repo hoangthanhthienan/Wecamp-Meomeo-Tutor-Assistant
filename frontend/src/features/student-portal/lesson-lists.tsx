@@ -27,17 +27,19 @@ const SCHEDULE_COLUMNS: TableColumn<StudentLessonItem>[] = [
   { key: "status", header: "Status", render: (lesson) => <StatusBadge status={lesson.status ?? "scheduled"} /> },
 ];
 
+const ATTENDANCE_BADGES = { PRESENT: "present", ABSENT: "absent", NO_SHOW: "no-show" } as const;
+
 const ATTENDANCE_COLUMNS: TableColumn<StudentLessonItem>[] = [
   { key: "date", header: "Date & time", render: when },
   { key: "topic", header: "Topic", render: (lesson) => lesson.topic ?? "-" },
   {
     key: "attendance",
     header: "Attendance",
-    render: (lesson) =>
-      lesson.attendance === "PRESENT" || lesson.attendance === "ABSENT" || lesson.attendance === "NO_SHOW" ? (
-        <StatusBadge status={lesson.attendance === "PRESENT" ? "present" : "absent"} />
+    render: ({ attendance = "PENDING" }) =>
+      attendance === "PENDING" ? (
+        <span className="student-lesson__muted">{ATTENDANCE_LABELS.PENDING}</span>
       ) : (
-        <span className="student-lesson__muted">{ATTENDANCE_LABELS[lesson.attendance ?? "PENDING"]}</span>
+        <StatusBadge status={ATTENDANCE_BADGES[attendance]} />
       ),
   },
   { key: "note", header: "Tutor note", render: (lesson) => lesson.tutorNote ?? "-" },

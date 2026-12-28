@@ -6,6 +6,7 @@ export type StatusName =
   | "completed"
   | "present"
   | "absent"
+  | "no-show"
   | "makeup"
   | "paid"
   | "partial"
@@ -27,6 +28,7 @@ const STATUS: Record<
   scheduled: { tone: "neutral", icon: "clock", en: "Scheduled", vi: "Đã lên lịch" },
   present: { tone: "success", icon: "check-circle", en: "Present", vi: "Có mặt" },
   absent: { tone: "danger", icon: "x-circle", en: "Absent", vi: "Vắng" },
+  "no-show": { tone: "warning", icon: "minus", en: "No-show", vi: "Vắng không báo" },
   makeup: { tone: "accent", icon: "repeat", en: "Make-up", vi: "Học bù" },
   paid: { tone: "success", icon: "check-circle", en: "Paid", vi: "Đã thanh toán" },
   partial: { tone: "warning", icon: "alert", en: "Partly paid", vi: "Thanh toán một phần" },

@@ -131,6 +131,7 @@ export function StudentClassDetailPage() {
             <div className="student-stats-grid">
               <StatCard label="Present" value={String(counts.present)} icon="check-circle" />
               <StatCard label="Absent" value={String(counts.absent)} icon="x-circle" />
+              <StatCard label="No-show" value={String(counts.noShow)} icon="minus" />
               <StatCard label="Not recorded yet" value={String(counts.unrecorded)} icon="clock" />
             </div>
             <AttendanceHistoryTable lessons={history} />

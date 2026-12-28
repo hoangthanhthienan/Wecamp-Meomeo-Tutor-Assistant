@@ -4,6 +4,7 @@ import express, { type RequestHandler } from "express";
 import { createStudentPortalRouter } from "../routes/student-portal-routes.js";
 import {
   createStudentPortalService,
+  isStudentLesson,
   localParts,
   parseRange,
   summarizeBills,
@@ -42,6 +43,7 @@ test("lessons carry attendance, make-up and cancellation details", () => {
       class: { name: "Toán 9", tutor: { fullName: "Cô Lan" } },
     },
     makeUpFor: { lessonSession: { startsAt: new Date("2026-12-15T12:30:00Z") } },
+    enrollment: { startsOn: new Date("2026-12-01"), endsOn: null }, billItems: [], ledgerEntries: [],
   });
   assert.equal(view.date, "2026-12-22");
   assert.equal(view.start, "19:30");
@@ -50,6 +52,57 @@ test("lessons carry attendance, make-up and cancellation details", () => {
   assert.equal(view.makeUpFor, "2026-12-15");
   assert.equal(view.cancellationReason, "Tutor ill");
   assert.equal(view.tutorNote, "Sick");
+});
+
+type LessonRow = Parameters<typeof toLessonView>[0];
+
+function lessonRow(startsAt: string, enrollment: { startsOn: string; endsOn: string | null }, overrides: Partial<LessonRow> = {}): LessonRow {
+  const start = new Date(startsAt);
+  return {
+    id: `p-${startsAt}`, lessonSessionId: `l-${startsAt}`, enrollmentId: "e1", attendanceStatus: "PENDING", billabilityOverride: null,
+    unitRateSnapshot: null, makeUpForParticipantId: null, note: null, createdAt: start, updatedAt: start,
+    lessonSession: {
+      id: `l-${startsAt}`, classId: CLASS_ID, startsAt: start, endsAt: new Date(start.getTime() + 3_600_000),
+      status: "SCHEDULED", topic: null, cancellationReason: null, class: { name: "Toán 9", tutor: { fullName: "Cô Lan" } },
+    },
+    makeUpFor: null, billItems: [], ledgerEntries: [],
+    enrollment: { startsOn: new Date(enrollment.startsOn), endsOn: enrollment.endsOn ? new Date(enrollment.endsOn) : null },
+    ...overrides,
+  };
+}
+
+test("only lessons within the enrollment dates are shown, both days included", () => {
+  const dates = { startsOn: "2026-12-10", endsOn: "2026-12-20" };
+  const shown = (startsAt: string, enrollment: { startsOn: string; endsOn: string | null } = dates) => isStudentLesson(lessonRow(startsAt, enrollment));
+  // Vietnam midnight is 17:00 UTC the day before.
+  assert.equal(shown("2026-12-09T16:59:00Z"), false);
+  assert.equal(shown("2026-12-09T17:00:00Z"), true);
+  assert.equal(shown("2026-12-20T16:59:00Z"), true);
+  assert.equal(shown("2026-12-20T17:00:00Z"), false);
+  assert.equal(shown("2027-06-01T03:00:00Z", { startsOn: "2026-12-10", endsOn: null }), true);
+});
+
+test("lessons outside the enrollment dates stay when the tutor recorded something", () => {
+  const shown = (overrides: Partial<LessonRow>) =>
+    isStudentLesson(lessonRow("2026-12-25T03:00:00Z", { startsOn: "2026-12-10", endsOn: "2026-12-20" }, overrides));
+  assert.equal(shown({}), false);
+  for (const attendanceStatus of ["PRESENT", "ABSENT", "NO_SHOW"] as const) assert.equal(shown({ attendanceStatus }), true);
+  assert.equal(shown({ note: "Bring workbook" }), true);
+  assert.equal(shown({ billabilityOverride: false }), true);
+  assert.equal(shown({ makeUpForParticipantId: "p0" }), true);
+  assert.equal(shown({ billItems: [{ id: "i1" }] }), true);
+  assert.equal(shown({ ledgerEntries: [{ id: "g1" }] }), true);
+});
+
+test("the lessons route leaves out future lessons after the enrollment ended and keeps no-show as is", async () => {
+  const dates = { startsOn: "2026-12-10", endsOn: "2026-12-20" };
+  const { db } = recordingDb([CLASS_ID], [
+    lessonRow("2026-12-15T03:00:00Z", dates, { attendanceStatus: "NO_SHOW" }),
+    lessonRow("2026-12-20T03:00:00Z", dates),
+    lessonRow("2026-12-22T03:00:00Z", dates),
+  ]);
+  const { items } = await createStudentPortalService(db).lessons(ME, {});
+  assert.deepEqual(items.map((item) => [item.date, item.attendance]), [["2026-12-15", "NO_SHOW"], ["2026-12-20", "PENDING"]]);
 });
 
 test("bill total already includes adjustments, and a payment settles it", () => {
@@ -91,7 +144,7 @@ test("bill lines follow the lesson dates even when they were created together", 
 });
 
 /** Records every query so tests can check it is limited to the caller's own enrollments. */
-function recordingDb(enrolledClasses: string[] = [CLASS_ID]) {
+function recordingDb(enrolledClasses: string[] = [CLASS_ID], lessons: LessonRow[] = []) {
   const calls: { model: string; args: { where?: Record<string, unknown> } }[] = [];
   const record = (model: string, result: (args: { where?: Record<string, unknown> }) => unknown) =>
     async (args: { where?: Record<string, unknown> }) => {
@@ -104,7 +157,7 @@ function recordingDb(enrolledClasses: string[] = [CLASS_ID]) {
       count: record("enrollment", (args) => (args.where?.classId === undefined || enrolledClasses.includes(args.where.classId as string) ? 1 : 0)),
       findMany: record("enrollment", () => []),
     },
-    lessonParticipant: { findMany: record("lessonParticipant", () => []) },
+    lessonParticipant: { findMany: record("lessonParticipant", () => lessons) },
     bill: { findMany: record("bill", () => []) },
     prepaidSessionLedger: { groupBy: record("prepaidSessionLedger", () => []) },
   } as unknown as Db;

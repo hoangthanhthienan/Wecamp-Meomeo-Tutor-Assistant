@@ -231,6 +231,24 @@ describe("StudentSchedulePage", () => {
     expect(within(dialog).getByRole("button", { name: "Open class" })).toBeTruthy();
   });
 
+  it("shows no-show as its own status in the week, month and lesson details", async () => {
+    api.lessons = [lesson({ attendance: "NO_SHOW", lessonStatus: "COMPLETED" })];
+    render(
+      <MemoryRouter>
+        <StudentSchedulePage />
+      </MemoryRouter>,
+    );
+
+    const user = userEvent.setup();
+    expect(await screen.findByRole("button", { name: /19:30.*No-show/ })).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: "Month" }));
+    await user.click(screen.getByRole("button", { name: /19:30 – 21:00, No-show/ }));
+    const dialog = screen.getByRole("dialog");
+    // Once as the status badge, once as the attendance value.
+    expect(within(dialog).getAllByText("No-show")).toHaveLength(2);
+    expect(screen.queryByText("Absent")).toBeNull();
+  });
+
   it("grows the week grid to fit lessons before 8:00 and after 22:00", async () => {
     api.lessons = [
       lesson({ id: "early", start: "06:30", end: "07:30" }),
@@ -314,6 +332,25 @@ describe("StudentClassDetailPage", () => {
     expect(within(bill).getByRole("row", { name: /^Total .*3\.000\.000/ })).toBeTruthy();
     expect(within(bill).getByRole("row", { name: /^Remaining 0/ })).toBeTruthy();
     expect(within(bill).queryByText("Unpaid")).toBeNull();
+  });
+
+  it("lists and counts no-show separately from absent", async () => {
+    api.lessons = [
+      lesson({ id: "a", date: "2026-11-03", attendance: "ABSENT", lessonStatus: "COMPLETED", topic: "Excused" }),
+      lesson({ id: "b", date: "2026-11-05", attendance: "NO_SHOW", lessonStatus: "COMPLETED", topic: "Missed one" }),
+      lesson({ id: "c", date: "2026-11-07", attendance: "NO_SHOW", lessonStatus: "COMPLETED", topic: "Missed two" }),
+    ];
+    renderClass("cls-fullstack");
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: /Attendance/ }));
+    const table = screen.getByRole("table", { name: "Attendance history" });
+    expect(within(within(table).getByRole("row", { name: /Excused/ })).getByText("Absent")).toBeTruthy();
+    expect(within(within(table).getByRole("row", { name: /Missed one/ })).getByText("No-show")).toBeTruthy();
+    const card = (label: string) =>
+      screen.getAllByText(label).map((el) => el.closest(".pw-stat")).find((el) => el)?.querySelector(".pw-stat__value")?.textContent;
+    expect(card("Absent")).toBe("1");
+    expect(card("No-show")).toBe("2");
   });
 
   it("does not open a class the student is not enrolled in", async () => {
@@ -434,7 +471,8 @@ describe("LinkPrompt", () => {
 describe("lessonDisplayStatus", () => {
   it("prefers cancellation, then attendance, then make-up", () => {
     expect(lessonDisplayStatus({ lessonStatus: "CANCELLED", attendance: "PRESENT", makeUpFor: null })).toBe("cancelled");
-    expect(lessonDisplayStatus({ lessonStatus: "COMPLETED", attendance: "NO_SHOW", makeUpFor: null })).toBe("absent");
+    expect(lessonDisplayStatus({ lessonStatus: "COMPLETED", attendance: "ABSENT", makeUpFor: null })).toBe("absent");
+    expect(lessonDisplayStatus({ lessonStatus: "COMPLETED", attendance: "NO_SHOW", makeUpFor: null })).toBe("no-show");
     expect(lessonDisplayStatus({ lessonStatus: "SCHEDULED", attendance: "PENDING", makeUpFor: "2026-12-01" })).toBe("makeup");
     expect(lessonDisplayStatus({ lessonStatus: "COMPLETED", attendance: "PENDING", makeUpFor: null })).toBe("completed");
     expect(lessonDisplayStatus({ lessonStatus: "SCHEDULED", attendance: "PENDING", makeUpFor: null })).toBe("scheduled");

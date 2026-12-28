@@ -217,7 +217,8 @@ export function lessonDisplayStatus(
 ): SessionStatus {
   if (lesson.lessonStatus === "CANCELLED") return "cancelled";
   if (lesson.attendance === "PRESENT") return "present";
-  if (lesson.attendance === "ABSENT" || lesson.attendance === "NO_SHOW") return "absent";
+  if (lesson.attendance === "ABSENT") return "absent";
+  if (lesson.attendance === "NO_SHOW") return "no-show";
   if (lesson.makeUpFor) return "makeup";
   if (lesson.lessonStatus === "COMPLETED") return "completed";
   return "scheduled";
@@ -263,11 +264,12 @@ export function attendanceCounts(lessons: StudentLessonItem[]) {
   return lessons.reduce(
     (sum, lesson) => {
       if (lesson.attendance === "PRESENT") sum.present += 1;
-      else if (lesson.attendance === "ABSENT" || lesson.attendance === "NO_SHOW") sum.absent += 1;
+      else if (lesson.attendance === "ABSENT") sum.absent += 1;
+      else if (lesson.attendance === "NO_SHOW") sum.noShow += 1;
       else sum.unrecorded += 1;
       return sum;
     },
-    { present: 0, absent: 0, unrecorded: 0 },
+    { present: 0, absent: 0, noShow: 0, unrecorded: 0 },
   );
 }
 

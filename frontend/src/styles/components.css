@@ -172,6 +172,8 @@
 .pw-session--present .pw-session__time { color: var(--success); }
 .pw-session--absent { background: var(--danger-soft); border-color: var(--danger); }
 .pw-session--absent .pw-session__time { color: var(--danger); }
+.pw-session--no-show { background: var(--warning-soft); border-color: var(--warning); }
+.pw-session--no-show .pw-session__time { color: var(--warning); }
 .pw-session--makeup { background: var(--accent-soft); border-style: dashed; border-color: var(--accent-strong); }
 .pw-session--makeup .pw-session__time { color: var(--accent-strong); }
 .pw-session--cancelled { background: var(--surface-sunken); border-style: dashed; color: var(--ink-muted); }
@@ -311,6 +313,7 @@
 .pw-mchip__n { overflow: hidden; text-overflow: ellipsis; }
 .pw-mchip--present { background: var(--success-soft); color: var(--success); }
 .pw-mchip--absent { background: var(--danger-soft); color: var(--danger); }
+.pw-mchip--no-show { background: var(--warning-soft); color: var(--warning); }
 .pw-mchip--makeup { background: var(--accent-soft); color: var(--accent-strong); }
 .pw-mchip--pending { background: var(--warning-soft); color: var(--warning); }
 .pw-mchip--cancelled { text-decoration: line-through; color: var(--ink-muted); }

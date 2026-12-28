@@ -66,9 +66,40 @@ const lessonInclude = {
     },
   },
   makeUpFor: { select: { lessonSession: { select: { startsAt: true } } } },
+  enrollment: { select: { startsOn: true, endsOn: true } },
+  // Only charges and prepaid credits that still count.
+  billItems: { where: { voidedAt: null }, select: { id: true } },
+  ledgerEntries: { where: { reason: "LESSON_CONSUMPTION", reversals: { none: {} } }, select: { id: true } },
 } satisfies Prisma.LessonParticipantInclude;
 
 type ParticipantRow = Prisma.LessonParticipantGetPayload<{ include: typeof lessonInclude }>;
+
+/**
+ * Lessons are generated ahead of time, so a student can still be on the roster of lessons outside
+ * their enrollment dates (both inclusive, Vietnam days) after those dates change. Hide those, but
+ * keep any the tutor recorded something for: attendance, a note, a charge or a make-up.
+ */
+export function isStudentLesson(
+  row: Pick<
+    ParticipantRow,
+    "attendanceStatus" | "note" | "billabilityOverride" | "makeUpForParticipantId" | "billItems" | "ledgerEntries"
+  > & {
+    enrollment: { startsOn: Date; endsOn: Date | null };
+    lessonSession: { startsAt: Date };
+  },
+): boolean {
+  const day = localParts(row.lessonSession.startsAt).date;
+  const { startsOn, endsOn } = row.enrollment;
+  if (day >= isoDate(startsOn) && (!endsOn || day <= isoDate(endsOn))) return true;
+  return (
+    row.attendanceStatus !== "PENDING" ||
+    row.note !== null ||
+    row.billabilityOverride !== null ||
+    row.makeUpForParticipantId !== null ||
+    row.billItems.length > 0 ||
+    row.ledgerEntries.length > 0
+  );
+}
 
 export type StudentLessonView = {
   id: string;
@@ -232,7 +263,7 @@ export function createStudentPortalService(db: Db = prisma) {
         include: lessonInclude,
         orderBy: [{ lessonSession: { startsAt: "asc" } }, { id: "asc" }],
       });
-      return { items: rows.map(toLessonView) };
+      return { items: rows.filter(isStudentLesson).map(toLessonView) };
     },
 
     async bills(userId: string, query: { classId?: unknown }) {
