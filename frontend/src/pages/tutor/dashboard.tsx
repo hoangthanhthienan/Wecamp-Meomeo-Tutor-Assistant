@@ -1,8 +1,8 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import { EmptyState } from "../../components/common/empty-state";
 import { PageHeader } from "../../components/common/page-header";
-import { Badge, Button, Card, StatCard, StatusBadge } from "../../components/ui";
+import { Badge, Card, StatCard, StatusBadge } from "../../components/ui";
 import {
   DASHBOARD_LINKS,
   getDashboardLessons,
@@ -10,6 +10,7 @@ import {
   getUnpaidBills,
 } from "../../features/dashboard/dashboard-service";
 import {
+  attendanceAction,
   attendanceLessonLink,
   formatDueLabel,
   formatLaterLabel,
@@ -17,13 +18,13 @@ import {
   formatPeriod,
   isOverdue,
   lessonPhase,
-  pickNextLesson,
   splitLessons,
   topUnpaidBills,
   viewAllBillsLabel,
 } from "../../features/dashboard/logic";
 import { SectionBody } from "../../features/dashboard/section-body";
 import { TrendsSection } from "../../features/dashboard/trends-section";
+import { useNow } from "../../features/dashboard/use-now";
 import { useSection } from "../../features/dashboard/use-section";
 import type { DashboardLesson, DashboardStats, UnpaidBill } from "../../features/dashboard/types";
 import "../../features/dashboard/dashboard.css";
@@ -81,7 +82,7 @@ function PhaseBadge({ lesson, now }: { lesson: DashboardLesson; now: Date }) {
   const phase = lessonPhase(lesson, now);
   if (phase === "in-progress") {
     return (
-      <Badge tone="success" icon="clock">
+      <Badge tone="warning" icon="clock">
         In progress
       </Badge>
     );
@@ -93,13 +94,19 @@ function PhaseBadge({ lesson, now }: { lesson: DashboardLesson; now: Date }) {
       </Badge>
     );
   }
+  if (phase === "completed") {
+    return (
+      <Badge tone="success" icon="check-circle">
+        Completed
+      </Badge>
+    );
+  }
   return <StatusBadge status={phase} />;
 }
 
 function Lessons() {
   const { state, retry } = useSection(getDashboardLessons);
-  const navigate = useNavigate();
-  const now = new Date();
+  const now = useNow();
 
   return (
     <Card as="section" className="dash-section" aria-labelledby="dash-lessons-title">
@@ -120,7 +127,6 @@ function Lessons() {
       >
         {(lessons) => {
           const { today, later } = splitLessons(lessons, now);
-          const next = pickNextLesson(today, now);
           return (
             <>
               {today.length === 0 ? (
@@ -130,7 +136,7 @@ function Lessons() {
                   {today.map((lesson) => (
                     <li
                       key={lesson.id}
-                      className={`dash-row${lessonPhase(lesson, now) === "cancelled" ? " dash-row--cancelled" : ""}`}
+                      className={`dash-row dash-row--lesson${lessonPhase(lesson, now) === "cancelled" ? " dash-row--cancelled" : ""}`}
                     >
                       <div className="dash-row__main">
                         <span className="dash-row__title">{lesson.className}</span>
@@ -142,18 +148,26 @@ function Lessons() {
                             {lesson.studentCount} {lesson.studentCount === 1 ? "student" : "students"}
                           </span>
                         </span>
-                      </div>
-                      <div className="dash-row__side">
                         <PhaseBadge lesson={lesson} now={now} />
-                        {next?.id === lesson.id && (
-                          <Button
-                            size="sm"
-                            icon="check"
+                      </div>
+                      <div className="dash-row__action">
+                        {attendanceAction(lesson, now) === "take" && (
+                          <Link
+                            className="dash-link"
+                            to={attendanceLessonLink(DASHBOARD_LINKS.attendance, lesson)}
                             aria-label={`Take attendance for ${lesson.className} at ${lesson.startTime}`}
-                            onClick={() => navigate(attendanceLessonLink(DASHBOARD_LINKS.attendance, lesson))}
                           >
                             Take attendance
-                          </Button>
+                          </Link>
+                        )}
+                        {attendanceAction(lesson, now) === "continue" && (
+                          <Link
+                            className="dash-link"
+                            to={attendanceLessonLink(DASHBOARD_LINKS.attendance, lesson)}
+                            aria-label={`Continue attendance for ${lesson.className} at ${lesson.startTime}`}
+                          >
+                            Continue attendance
+                          </Link>
                         )}
                       </div>
                     </li>

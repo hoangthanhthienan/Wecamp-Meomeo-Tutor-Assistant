@@ -2,10 +2,11 @@ import { useState, type SyntheticEvent } from "react";
 
 import defaultCover from "../../assets/class-cover-default.webp";
 import { Avatar, Badge, Banner, Button, Dialog } from "../../components/ui";
+import { ClassChatLink } from "../messaging/class-chat-link";
 import { formatDMY, parseISO } from "../../lib/date";
 import { formatVND } from "../../lib/format";
 import { CLASS_TYPE_LABELS, TUITION_POLICY_LABELS } from "../../services/class-service";
-import { getPublicUrl } from "../../services/storage-service";
+import { getImageSources } from "../../services/storage-service";
 import {
   enrollmentStatusOf,
   type StudentClassItem,
@@ -14,20 +15,21 @@ import {
 type ClassDetailDialogProps = {
   item: StudentClassItem;
   onEnroll: (classId: string) => Promise<void>;
-  onOpenSchedule: () => void;
+  onOpenClass: () => void;
   onClose: () => void;
 };
 
 function handleCoverError(event: SyntheticEvent<HTMLImageElement>) {
   if (event.currentTarget.dataset.fallbackApplied) return;
   event.currentTarget.dataset.fallbackApplied = "true";
+  event.currentTarget.removeAttribute("srcset");
   event.currentTarget.src = defaultCover;
 }
 
 export function ClassDetailDialog({
   item,
   onEnroll,
-  onOpenSchedule,
+  onOpenClass,
   onClose,
 }: ClassDetailDialogProps) {
   const [enrolling, setEnrolling] = useState(false);
@@ -64,9 +66,10 @@ export function ClassDetailDialog({
           <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
+          {item.enrollment && <ClassChatLink classId={item.id} />}
           {item.enrollment ? (
-            <Button icon="calendar" onClick={onOpenSchedule}>
-              View schedule
+            <Button icon="arrow-up-right" onClick={onOpenClass}>
+              Open class
             </Button>
           ) : (
             <Button
@@ -83,9 +86,11 @@ export function ClassDetailDialog({
       <div className="student-detail">
         <div className="student-detail__cover">
           <img
-            src={item.coverImagePath ? getPublicUrl("class-covers", item.coverImagePath) : defaultCover}
+            {...(item.coverImagePath ? getImageSources("class-covers", item.coverImagePath) : { src: defaultCover })}
+                    sizes="(max-width: 640px) 100vw, 640px"
             alt=""
             className="class-card__cover-img"
+            decoding="async"
             onError={handleCoverError}
           />
           <div className="class-card__status">
@@ -116,7 +121,7 @@ export function ClassDetailDialog({
         <dl className="student-detail__list">
           <dt>Tutor</dt>
           <dd className="student-detail__tutor">
-            <Avatar name={item.tutorName} size="sm" />
+            <Avatar avatarPath={item.tutorAvatarPath} name={item.tutorName} size="sm" />
             <span>{item.tutorName}</span>
           </dd>
           <dt>Schedule</dt>

@@ -48,12 +48,12 @@ export function LessonDetails({ lesson, original, classes = CLASSES, onClose, on
       calendarParticipants={new Set(lesson.participants?.map(p => p.id))}>
       {(status, feedback, extra) => {
         const rows = students.map((name, index) => {
-          const participantId = lesson.participants?.[index]?.id;
-          return { key: participantId ?? String(index), name, mark: recorded[name],
-            item: participantId ? feedback({ participantId }) : {} };
+          const participant = lesson.participants?.[index];
+          return { key: participant?.id ?? String(index), name, avatarPath: participant?.avatarPath, mark: recorded[name],
+            item: participant ? feedback({ participantId: participant.id }) : {} };
         });
         for (const student of extra) {
-          rows.push({ key: student.enrollmentId, name: student.studentName, mark: "pending", item: feedback(student) });
+          rows.push({ key: student.enrollmentId, name: student.studentName, avatarPath: null, mark: "pending", item: feedback(student) });
         }
         const hasFeedback = rows.some(r => r.item.action);
         return <Card as="section" aria-label="Lesson attendance" padding="sm" className="pw-radios">
@@ -67,9 +67,9 @@ export function LessonDetails({ lesson, original, classes = CLASSES, onClose, on
                 <th scope="col">Student</th><th scope="col">Attendance</th>
                 {hasFeedback && <th scope="col">Feedback</th>}
               </tr></thead>
-              <tbody>{rows.map(({ key, name, mark, item }) => <Fragment key={key}>
+              <tbody>{rows.map(({ key, name, avatarPath, mark, item }) => <Fragment key={key}>
                 <tr className={item.editor ? "feedback-selected" : undefined}>
-                  <td><div className="pw-table__session"><Avatar name={name} size="sm" /><span>{name}</span></div></td>
+                  <td><div className="pw-table__session"><Avatar avatarPath={avatarPath} name={name} size="sm" /><span>{name}</span></div></td>
                   <td>{mark === "pending" ? "Not recorded" : <StatusBadge status={mark} />}</td>
                   {hasFeedback && <td>{item.action}</td>}
                 </tr>

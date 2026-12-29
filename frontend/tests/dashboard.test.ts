@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   formatDueLabel,
+  attendanceAction,
   attendanceLessonLink,
+  canTakeAttendance,
   formatLaterLabel,
   formatPercent,
   formatPeriod,
@@ -108,4 +110,32 @@ test("viewAllBillsLabel includes the count", () => {
 test("attendanceLessonLink opens the lesson's roster on the attendance page", () => {
   const link = attendanceLessonLink("/tutor/attendance", lesson("english", "2026-12-23", "08:00", "09:00"));
   assert.equal(link, "/tutor/attendance?lessonId=english&date=2026-12-23&classId=class-english");
+});
+
+test("canTakeAttendance follows the lesson's phase on today's date", () => {
+  const today = lesson("a", "2026-12-23", "11:00", "12:00");
+  const at = (h: number, m: number) => new Date(2026, 11, 23, h, m);
+  assert.equal(canTakeAttendance(today, at(10, 59)), false, "one minute before start");
+  assert.equal(canTakeAttendance(today, at(11, 0)), true, "at start");
+  assert.equal(canTakeAttendance(today, at(11, 59)), true, "one minute before end");
+  assert.equal(canTakeAttendance(today, at(12, 0)), true, "at end, awaiting confirmation");
+  assert.equal(canTakeAttendance(today, at(18, 0)), true, "still awaiting confirmation later in the day");
+});
+
+test("canTakeAttendance is false for cancelled, completed, started-marking and other-day lessons", () => {
+  const during = new Date(2026, 11, 23, 11, 30);
+  assert.equal(canTakeAttendance(lesson("c", "2026-12-23", "11:00", "12:00", "cancelled"), during), false);
+  assert.equal(canTakeAttendance(lesson("d", "2026-12-23", "11:00", "12:00", "completed"), during), false);
+  assert.equal(canTakeAttendance({ ...lesson("e", "2026-12-23", "11:00", "12:00"), attendanceStarted: true }, during), false);
+  assert.equal(canTakeAttendance(lesson("f", "2026-12-24", "11:00", "12:00"), during), false);
+});
+
+test("attendanceAction offers Continue once marking has started, in progress or after the lesson", () => {
+  const started = { ...lesson("g", "2026-12-23", "11:00", "12:00"), attendanceStarted: true };
+  assert.equal(attendanceAction(started, new Date(2026, 11, 23, 10, 59)), null, "not before it starts");
+  assert.equal(attendanceAction(started, new Date(2026, 11, 23, 11, 30)), "continue", "in progress");
+  assert.equal(attendanceAction(started, new Date(2026, 11, 23, 15, 0)), "continue", "awaiting confirmation");
+  assert.equal(attendanceAction(lesson("h", "2026-12-23", "11:00", "12:00"), new Date(2026, 11, 23, 11, 30)), "take");
+  assert.equal(attendanceAction({ ...started, status: "completed" }, new Date(2026, 11, 23, 11, 30)), null);
+  assert.equal(attendanceAction({ ...started, status: "cancelled" }, new Date(2026, 11, 23, 11, 30)), null);
 });

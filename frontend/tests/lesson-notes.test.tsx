@@ -1,3 +1,4 @@
+import * as storage from "../src/services/storage-service";
 import { TutorFeedback } from "../src/features/lesson-notes/tutor-feedback";
 import { reconcileFeedback, remapDraft } from "../src/features/lesson-notes/attendance-feedback";
 import { LessonDetails } from "../src/features/scheduling/lesson-details";
@@ -210,6 +211,27 @@ it("Calendar joins by participant ID, includes unmaterialized enrollments once a
   expect(onCancel).not.toHaveBeenCalled();
   expect(screen.getByDisplayValue("Draft")).toBeTruthy();
   expect(list).toHaveBeenCalledTimes(1);
+});
+
+it("keeps avatars, marks and feedback actions together when the roster order differs", async () => {
+  vi.spyOn(storage, "getImageSources").mockImplementation((_, path) => ({ src: "/" + path }));
+  vi.spyOn(lessonNotes, "list").mockResolvedValue({ ...roster, students: [saved, roster.students[1]] });
+  render(<LessonDetails lesson={{
+    id: lessonId, classId: "math", student: "Math", date: "2025-07-01", start: "09:00", end: "10:00",
+    status: "scheduled", history: [], absentStudents: ["An"], presentStudents: ["Mai"],
+    participants: [{ id: "Mai", studentName: "Mai", avatarPath: "mai.png" }, { id: "An", studentName: "An" }],
+  }} onClose={vi.fn()} onCancel={vi.fn()} onReschedule={vi.fn()} onMakeup={vi.fn()} />);
+  const edit = await screen.findByRole("button", { name: "Edit note for An" });
+  const mai = within(screen.getByRole("button", { name: "Add note for Mai" }).closest("tr")!);
+  const an = within(edit.closest("tr")!);
+  expect(screen.getAllByRole("table")).toHaveLength(1);
+  expect(mai.getByRole("img", { name: "Mai" }).querySelector("img")?.getAttribute("src")).toBe("/mai.png");
+  expect(an.getByRole("img", { name: "An" }).textContent).toBe("A");
+  expect(mai.getByText("Present")).toBeTruthy();
+  expect(an.getByText("Absent")).toBeTruthy();
+  fireEvent.click(edit);
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(saved.note.text);
+  expect(edit.getAttribute("aria-expanded")).toBe("true");
 });
 
 it("Calendar storage errors stay local, allow closing and never retry automatically", async () => {

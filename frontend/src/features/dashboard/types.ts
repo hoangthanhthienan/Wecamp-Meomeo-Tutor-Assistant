@@ -25,6 +25,8 @@ export type DashboardLesson = {
   className: string;
   studentCount: number;
   status: LessonStatus;
+  /** True once the tutor has marked anyone for this lesson. The dashboard then offers "Continue attendance" instead of "Take attendance". */
+  attendanceStarted?: boolean;
 };
 
 export type UnpaidBill = {
