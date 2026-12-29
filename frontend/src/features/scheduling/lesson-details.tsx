@@ -57,7 +57,10 @@ export function LessonDetails({ lesson, original, classes = CLASSES, onClose, on
         }
         const hasFeedback = rows.some(r => r.item.action);
         return <Card as="section" aria-label="Lesson attendance" padding="sm" className="pw-radios">
-          <h3 className="heading">Attendance</h3>
+          <div className="pw-stat__top">
+        <h3 className="heading">Attendance</h3>
+        {!lesson.availability && <a onClick={event => { event.preventDefault(); const url = event.currentTarget.href; protect(() => window.location.assign(url)); }} href={"/tutor/attendance?" + new URLSearchParams({ lessonId: lesson.id, classId: lesson.classId, date: lesson.date })}>Open attendance</a>}
+      </div>
           <p>{attendanceSummary(lesson) ?? "Attendance not recorded"}</p>
           {status}
           <div className="pw-tablewrap feedback-table">
