@@ -43,7 +43,7 @@ test("lessons carry attendance, make-up and cancellation details", () => {
       class: { name: "Toán 9", tutor: { fullName: "Cô Lan" } },
     },
     makeUpFor: { lessonSession: { startsAt: new Date("2026-12-15T12:30:00Z") } },
-    enrollment: { startsOn: new Date("2026-12-01"), endsOn: null }, billItems: [], ledgerEntries: [],
+    enrollment: { participationEndsAt: null, cancelledAt: null, startsOn: new Date("2026-12-01"), endsOn: null }, billItems: [], ledgerEntries: [],
   });
   assert.equal(view.date, "2026-12-22");
   assert.equal(view.start, "19:30");
@@ -66,7 +66,7 @@ function lessonRow(startsAt: string, enrollment: { startsOn: string; endsOn: str
       status: "SCHEDULED", topic: null, cancellationReason: null, class: { name: "Toán 9", tutor: { fullName: "Cô Lan" } },
     },
     makeUpFor: null, billItems: [], ledgerEntries: [],
-    enrollment: { startsOn: new Date(enrollment.startsOn), endsOn: enrollment.endsOn ? new Date(enrollment.endsOn) : null },
+    enrollment: { participationEndsAt: null, cancelledAt: null, startsOn: new Date(enrollment.startsOn), endsOn: enrollment.endsOn ? new Date(enrollment.endsOn) : null },
     ...overrides,
   };
 }

@@ -119,13 +119,41 @@ These endpoints replace the planned `/students` shapes above where they differ (
 | `GET /api/students/:id`, `PATCH /api/students/:id` | Read; edit fields or set `status` to archive or restore. |
 | `DELETE /api/students/:id` | `204`. `409 RECORD_IN_USE` if the student has any enrollment, invitation or linked account: archive instead. |
 | `GET /api/class-options` | Published classes the tutor can enroll students in. |
-| `GET /api/students/:id/enrollments` | Enrollments with `className`, `startsOn`, `endsOn` (`yyyy-mm-dd`, inclusive). |
+| `GET /api/students/:id/enrollments` | Enrollments with `className`, `startsOn`, `endsOn` (inclusive local dates), and nullable read-only instants `participationEndsAt` and `cancelledAt`. |
 | `POST /api/students/:id/enrollments` | `{ classId, startsOn, endsOn? }`. |
 | `PATCH /api/enrollments/:id` | Change dates only. |
 | `GET /api/students/:id/invitation` | `{ linked, state, invitation }`; `state` is `none`, `pending`, `expired` or `correction-requested`. |
 | `POST /api/students/:id/invitations` | `{ recipientEmail }`. `201` with `{ token, recipientEmail, expiresAt, classNames }`. |
 
 Enrollment errors: `409 STUDENT_ARCHIVED`, `CLASS_NOT_OPEN` (class not published), `CLASS_FULL` (overlapping enrollments reach `capacity`; flexible private classes have no class-wide limit), `ENROLLMENT_OVERLAP` (same student and class on shared days), `NO_PRICING` (course or workshop class without a price term; the fee is frozen into `fixedFeeSnapshot`).
+
+#### Enrollment lifecycle (local migration proposal)
+
+Tutor creation, self-enrollment and date edits persist missing PENDING participants in the same transaction as the enrollment. Only automatic scheduled class rosters with a start strictly after server time qualify. Compare both inclusive dates in Asia/Ho_Chi_Minh. Skip selected rosters, bookings, make-ups and flexible private classes. Resolve an enrollment rate before the class default for the lesson day. A missing required rate returns 409 NO_PRICING and rolls back the entire request. Fixed fees do not create session rates. Self-enrollment rejects archived profiles and closed workshops (409 STUDENT_ARCHIVED or WORKSHOP_CLOSED). Accepting an invitation only links an existing profile.
+
+Date edits keep participant identities and prices. A protected booking, mark or financial dependency can prevent shortening (409 RECORD_IN_USE). Closed enrollments cannot be edited (409 ENROLLMENT_CLOSED). Neither lifecycle timestamp is accepted as enrollment input.
+
+PATCH /api/students/:id with status ARCHIVED validates the full change atomically. A 409 ATTENDANCE_PENDING or LESSON_IN_PROGRESS response carries the affected lessons in chronological order. Example:
+
+```json
+{
+  "error": {
+    "code": "ATTENDANCE_PENDING",
+    "message": "Complete attendance before archiving this student.",
+    "lessons": [{
+      "lessonId": "11111111-1111-4111-8111-111111111111",
+      "className": "Math",
+      "startsAt": "2026-01-15T01:00:00.000Z",
+      "endsAt": "2026-01-15T02:00:00.000Z",
+      "ongoing": false
+    }]
+  }
+}
+```
+
+Ongoing scheduled lessons use [start, end). Wait for the lesson to end. For pending lessons open /tutor/attendance?lessonId=…&studentId=… and save the missing marks. ATTENDANCE_BLOCKED reports a lock or missing price that must be resolved first. Resolve protected private lessons or reserved slots before retrying (PRIVATE_LESSON_CONFLICT or BOOKING_CONFLICT). For BOOKING_CONFLICT and PRIVATE_LESSON_CONFLICT, error.lessons identifies the affected lesson. Open /tutor/calendar?lessonId=…&calendarDate=YYYY-MM-DD in Vietnam time. Archival does not release availability slots. Use Calendar to cancel a future eligible private booking, then retry archive. A successful cancellation preserves the original slot link and returns an additional replacement object with id and classId. Use the new ID for the open time. Calendar returns classId null when it cannot verify the class of replacement availability. Reuse the same requestId for a retry. Changed reservations, attendance history, financial links and make-ups can block cancellation. Unprotected upcoming private lessons are cancelled with their history retained.
+
+A naturally ended enrollment retains its dates. Archive also sets participationEndsAt on expired private memberships to close future make-up rights. Ongoing and unresolved past eligible make-ups block archive even after expiry. Eligible unprotected future private make-ups are cancelled atomically. Restore never reopens them. An active enrollment ends on the local archive date with participation strictly before participationEndsAt. Future enrollments retain their dates and receive cancelledAt. Cancelled enrollments do not reserve a seat, block overlapping dates or enter a new billing preview. An existing bill, payment or prepaid balance stays on its original enrollment. Monthly tuition for a participating month and established course/workshop obligations are not prorated. Restore sets ACTIVE only. Create a separate enrollment to return, no earlier than the day after the prior non-cancelled inclusive end in that class. Serializable write conflicts are retried twice before returning a conflict.
 
 Invitation rules: one link belongs to the student profile and covers every enrollment that has not ended. Creating a link requires an active student with at least one such enrollment and no linked account, and revokes earlier open links. The link is valid for 7 days. Only a SHA-256 hash of the token is stored, so the tutor cannot see an existing link again and must create a new one. Errors: `409 ALREADY_LINKED`, `NO_ACTIVE_ENROLLMENT`.
 
@@ -173,7 +201,9 @@ The end must follow the start. Calendar results include sessions overlapping the
 
 New sessions are scheduled. The server snapshots `defaultRate` as `unitPrice` at creation; clients cannot set or patch that price. Rescheduling retains the saved price. Attendance completes a scheduled session; PATCH may cancel a scheduled session or reschedule it, but cannot complete/reopen a session. Completed/cancelled sessions cannot be edited through this endpoint.
 
-A make-up session references a completed absent session for the same student. Keep both visible in the calendar. At most one noncancelled make-up may reference an original; a cancelled make-up may be replaced. The original absent session is not charged; an attended make-up is charged at its own frozen price.
+A private make-up references an ended, noncancelled original with an ABSENT mark under the same enrollment, class and tutor. The original must be eligible on its Vietnam date. A later Vietnam day may fall after the natural enrollment end. One active make-up is permitted per absence. A cancelled one may be replaced only while the entitlement is still open. The original keeps its policy-specific charge rules. An included make-up has no extra tuition or prepaid debit. An additional-fee make-up uses its own snapshot and the normal delivery, attendance, prepaid and existing-claim checks.
+
+Example. An eligible absence on January 28 under a January 1–31 enrollment can support a February 3 make-up. The February session preview evaluates this linked row without enrolling the student in February, admitting other February lessons or granting another fixed fee. No request parameter grants this exception. Calendar and Attendance show the validated roster. Student Schedule only shows rows belonging to the linked profile.
 
 Hard deletion is restricted to scheduled sessions without attendance, booking, or make-up references. Preserve other sessions through cancellation/history. Weekly and monthly views use the same range endpoint. Recurring scheduling and group classes are later extensions.
 
@@ -204,32 +234,130 @@ The tutor publishes discrete future slots. Reject overlaps between slots or with
 
 Approval rechecks availability and student status, creates a session with the current student rate, and marks the booking approved in one transaction. Reject other pending requests for the same slot in that transaction. Repeating an identical decision returns the existing Booking; changing a decided booking returns `409 INVALID_STATE`. Deleting a referenced slot returns `409 RECORD_IN_USE`. Booking lists sort by createdAt then ID. Portal users never see another student's requests.
 
-## 6. Attendance and session feedback
+## 6. Tutor attendance (WM-54)
 
-| Method | Path | Input | Response |
-| --- | --- | --- | --- |
-| GET | /sessions/:id/attendance | Session ID | 200 Attendance |
-| PUT | /sessions/:id/attendance | AttendanceInput | 200 Attendance |
-| GET | /attendance | Required `from`, `to`; optional `studentId` | 200 list of Attendance |
+All three routes require a verified Bearer session and a TUTOR profile. Ownership comes from that profile. Attendance belongs to lesson participants, including in group classes. This replaces the old single-student attendance payload.
 
-```ts
-type AttendanceInput = {
-  status: "present" | "absent" | "no_show";
-  notes: string | null;          // Up to 2000 characters; visible to linked portal users
-};
-type Attendance = AttendanceInput & {
-  sessionId: string;
-  studentId: string;
-  recordedAt: string;
-  updatedAt: string;
-};
+| Method | Path | Success |
+| --- | --- | --- |
+| GET | /api/attendance?from=2026-01-01&to=2026-02-01 | 200 with `{"items":[...]}`, empty if no matches |
+| GET | /api/sessions/:id/attendance | 200 with one lesson, including unmarked lessons |
+| PUT | /api/sessions/:id/attendance | 200 with the refreshed lesson and revision |
+
+List by lesson **start**, inclusive from and exclusive to, using YYYY-MM-DD in Asia/Ho_Chi_Minh (UTC+07), 1–366 days. Optional filters are classId and studentId (UUIDs) and status (SCHEDULED, COMPLETED, CANCELLED). A student match returns the entire eligible lesson roster so a filtered view can still submit a valid save. Order is startsAt then lesson ID. Detail example, also the list element shape:
+
+```json
+{
+  "id": "01000000-0000-4000-8000-000000000001",
+  "classId": "01000000-0000-4000-8000-000000000002",
+  "className": "English B2", "classType": "FIXED_GROUP",
+  "tuitionPolicy": "PER_ATTENDED_SESSION", "rosterMode": "CLASS_ROSTER",
+  "startsAt": "2026-01-05T02:00:00.000Z", "endsAt": "2026-01-05T03:00:00.000Z",
+  "status": "SCHEDULED", "delivered": false,
+  "revision": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "progress": {"marked": 0, "total": 1},
+  "participants": [{
+    "participantId": null, "enrollmentId": "01000000-0000-4000-8000-000000000003",
+    "studentId": "01000000-0000-4000-8000-000000000004", "studentName": "Lan",
+    "enrollmentStartsOn": "2026-01-01", "enrollmentEndsOn": null,
+    "confirmedBooking": false, "includedMakeUp": false, "markLockReason": null,
+    "attendanceStatus": "PENDING", "note": null,
+    "makeUpForParticipantId": null, "originalLessonId": null,
+    "activeMakeUp": null, "makeUpEligible": false,
+    "prepaidRemaining": null, "prepaidCovered": false,
+    "billabilityOverride": null, "billable": false,
+    "unitRateSnapshot": null, "effectiveRate": "150000"
+  }]
+}
 ```
 
-PUT replaces the attendance and feedback for one session; repeat submissions update one record rather than append duplicates. A first write requires an active student, a noncancelled session, and startsAt not in the future; it marks the session completed atomically. Existing attendance may be corrected after the student is archived. Missing attendance returns 404; the UI displays that state as unmarked (Pending), not absent. Attendance statuses: `present` (student attended), `absent` (excused — not billed under per-session policy), `no_show` (billable — tutor arrived or slot was held).
+### Effective roster
 
-Corrections preserve an audit record of actor, timestamp, and old/new values. A correction that would make an original session present while it has a noncancelled make-up returns `409 INVALID_STATE`. Fees and reports recalculate from the current attendance; previous values remain in audit history. The list filters by session start time and sorts by that time then session ID.
+List, detail, student filtering, revision, PUT validation, delivery and the saved response use the same roster. Progress counts all visible rows in total and only non-PENDING rows in marked. GET is read-only. Attendance never deletes or detaches participants. Future roster cleanup belongs to enrollment and scheduling.
+
+- For CLASS_ROSTER, an enrollment covers the local start date when startsOn ≤ lesson day and endsOn is null or ≥ lesson day. Existing participants with matching dates stay visible through archival. SELECTED_PARTICIPANTS and confirmed Flexible Private bookings also require eligible dates and never expand automatically. Only verified make-ups have the natural-end exception above.
+- Outside those dates, retain historical evidence for started lessons only. A cancellation or exact cutoff always excludes future participation, even if a retained row has a note. A preparation note last edited before lesson start cannot by itself restore an excluded participant. Historical evidence includes a recorded mark, a note on a row updated at or after lesson start, explicit billability override, ledger or bill reference, or make-up link in either direction. This includes reversed credits, voided items and cancelled make-ups. Only active references affect current coverage and correction conflicts.
+- Exclude other out-of-range provisional PENDING rows before and after delivery. A snapshot alone does not establish membership. Excluded rows retain their IDs, relationships, marks and prices. Omit them from PUT. Supplying one with a current revision returns 400 INVALID_ROSTER. A stale roster returns 409 STALE_REVISION.
+- Only scheduled automatic rosters may show a missing participant for an active, date-eligible enrollment. The enrollment must have existed before lesson start, including for workshops. After lesson start, any recorded mark, prepaid entry or bill item on the lesson prevents backfill, including reversed or voided financial history. Allowed additions are created in the PUT transaction. Completed and cancelled lessons never gain new participants.
+- Current student status cannot establish when archival occurred. For an archived student, submit an existing PENDING row as PENDING, including when confirming delivery. Changing it to a first mark returns 409 ARCHIVED_STUDENT. Existing non-PENDING marks can be corrected subject to the financial and make-up guards. A correction cannot return a resolved mark to PENDING for an archived profile or an enrollment closed through archival.
+
+**Historical limitation.** There is no frozen membership record at delivery or reliable archive timestamp. A later enrollment date correction can hide or reveal a legitimate unmarked participant without other history, even on a completed lesson. Its persisted data survives, and changed membership or visible enrollment dates invalidate outstanding drafts. Exact historical reconstruction would require membership or enrollment history reviewed by the database team.
+
+### Save and correct
+
+PUT the **entire effective** roster, in any order. For example, a group with one persisted participant and one newly eligible enrollment can confirm delivery with one pending mark:
+
+```json
+{
+  "revision": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "delivered": true,
+  "participants": [
+    {"participantId": "01000000-0000-4000-8000-000000000005", "attendanceStatus": "ABSENT", "note": "Excused"},
+    {"enrollmentId": "01000000-0000-4000-8000-000000000003", "attendanceStatus": "PENDING"}
+  ]
+}
+```
+
+Use exactly one identifier per row. Only when participantId is null, send enrollmentId to create the missing participant during PUT. Use its returned participantId thereafter. Mark all present by submitting PRESENT for every row. Omit note to keep it, use null to clear, or send up to 2,000 characters. Other keys, including tutor, price, override and balance fields, are rejected.
+
+Attendance opens at startsAt by server time. CANCELLED, future and empty lessons cannot be saved. PENDING does not count toward marked progress. Delivery is explicit and may include pending or entirely absent rosters. A false flag leaves SCHEDULED open or preserves COMPLETED. Reopening is an editor action. Submit corrections to the same endpoint.
+
+Use the opaque revision from GET or the last successful save. The server hashes persisted lesson, eligible roster, marks, rates, links and financial claims. It rechecks inside a Serializable transaction, advances lesson updatedAt on changes and retries serialization conflicts up to twice. Identical current saves have no effect. A stale retry returns 409. Reload and compare drafts before retrying. A failure rolls back the entire save.
+
+### Financial and scheduling effects
+
+- Only delivered, non-pending, uncovered rows are considered. Fixed monthly, course and workshop fees are independent. PER_ATTENDED_SESSION uses PRESENT. PER_SESSION uses PRESENT and NO_SHOW. Scheduled, booked and hourly policies include delivered absences. Use startsAt and endsAt for duration. Explicit billability overrides are retained. No invoice is created. Unvoided bill items block mark or delivery changes.
+- Rates are decimal strings or null. Existing snapshots win. New session rates use the enrollment PricingTerm before the class default, inclusive on the lesson day. Missing required prices block saving. Included make-ups retain their zero price or fixed-fee null and consume nothing. Additional make-ups keep the scheduled price and follow prepaid rules.
+- For private PER_SESSION or HOURLY, Fixed Private scheduled and Flexible Private booked policies, prepaidRemaining is the current ledger sum, excluding credits already used. It is null for unsupported combinations. prepaidCovered describes actual outstanding consumption. On transition to completed PRESENT with available credit, append a −1 LESSON_CONSUMPTION. Otherwise ordinary billing applies. Later purchases, repeat saves and note edits do not reprice or consume. Leaving PRESENT reverses outstanding consumption once (+1 REVERSAL linked to the original). Returning to PRESENT can consume again.
+- An ended, completed private ABSENT row in a writable class can hand off the lesson, participant, class, student and enrollment IDs to WM-31. activeMakeUp is null or {lessonId, participantId}. A noncancelled link blocks changing the absence. Cancelling releases it. Scheduling validates the later date and fee.
+
+### Errors, adapter and pending database work
+
+Business errors use e.g. `{"error":{"code":"STALE_REVISION","message":"Reload attendance before saving."}}`. HTTP 400 VALIDATION_ERROR or INVALID_ROSTER, 413 for JSON over 2 MiB, 401 missing/invalid token, 403 wrong role, 404 NOT_FOUND for missing or inaccessible lessons, 409 INVALID_STATE, EMPTY_ROSTER, ARCHIVED_STUDENT, STALE_REVISION, MAKEUP_CONFLICT, FINANCIAL_CONFLICT, NO_PRICING or DATABASE_RULE_CONFLICT. Authentication middleware retains its own error format. Unexpected service errors return 500 INTERNAL_ERROR.
+
+### WM-54 and WM-55 Compatibility Review
+
+The tutor page uses the authenticated attendance API. The class selector loads independently. Deep links at `/tutor/attendance?lessonId=<uuid>&studentId=<uuid>&classId=<uuid>&date=YYYY-MM-DD&view=week` fetch the session directly. Calendar lesson details link here, including lessons reached through Global Search. Dashboard is still a placeholder. Its future Today links can use the same route. Make-up links open the original Calendar lesson for review. Scheduling owns creation and validation.
+
+| WM-55 reference | WM-54 response or operation | Integration action |
+| --- | --- | --- |
+| Lesson.id, classId, name, kind, policy | id, classId, className, classType, tuitionPolicy | Map FIXED_GROUP, FIXED_PRIVATE, FLEXIBLE_PRIVATE, COURSE and WORKSHOP to Fixed Group, Fixed Private, Flexible Private, Fixed Course and Workshop. Keep policy enums. |
+| Lesson.date, time, upcoming() | startsAt and endsAt are ISO instants | Format local date and HH:mm in Asia/Ho_Chi_Minh. Compare the original instant with now instead of reparsing in the browser zone. |
+| Lesson.status and Draft.delivered | SCHEDULED, COMPLETED, CANCELLED and delivered | Map to Scheduled, Completed, Canceled. Reopening is local editing. A false flag never undoes completion. |
+| Lesson.roster and matrix cells | participants per occurrence and progress.marked/total | Use lesson ID for columns and studentId for rows. Absence from this array gives N/A. Never reconstruct from today's class or reapply fixture eligibility. Upcoming and Canceled are display states. |
+| Participant.id, studentId, enrollmentId, name | participantId (nullable), studentId, enrollmentId, studentName | Key an unsaved row by enrollmentId. Send only the accepted identifier. Replace provisional keys after save. Keep studentId for focus, including namesakes. |
+| Participant.start and end | enrollmentStartsOn and enrollmentEndsOn are inclusive YYYY-MM-DD dates, end may be null | Use the date strings verbatim and convert null to undefined. These are current enrollment bounds, not a frozen history. |
+| Participant.confirmed | confirmedBooking indicates a persisted Flexible Private participant with a slot source | An explicit manual or make-up selection can be valid without a slot. Empty availability slots are not lessons. Do not discard selected rows when false. |
+| Mark and Draft.marks | attendanceStatus on each submitted row | Map PENDING, PRESENT, ABSENT, NO_SHOW to Pending, Present, Absent, No-show. Never send N/A. Omit note to retain it. |
+| Mark remaining students present | Full-roster PUT with unchanged rows retained | Only update editable Pending rows. markLockReason is ARCHIVED_STUDENT, MAKEUP_CONFLICT, FINANCIAL_CONFLICT or null. Global future/cancelled/empty guards still apply. |
+| Lesson.includedFor | includedMakeUp and makeUpForParticipantId | Use the original participant ID only when includedMakeUp is true. Additional-fee make-ups also have an original ID. |
+| Participant.linkedMakeUp and handoff() | activeMakeUp.lessonId, activeMakeUp.participantId, makeUpEligible | Gate the button on server eligibility, including end time and class state. Pass original lesson and participant IDs to scheduling. The current dialog does not schedule. |
+| Participant.source | prepaidRemaining is null for unsupported policies or the ledger balance. prepaidCovered is the actual active consumption. | Render these separately. Zero remaining can coexist with coverage. A later purchase cannot prove past coverage. Refresh affected lessons after saves. |
+| Saved financial status | billable, billabilityOverride, effectiveRate and unitRateSnapshot | Display server decisions for saved states. Preserve decimal strings. Draft previews cannot guarantee a charge or credit reservation. |
+| Lesson.revision | Opaque string returned even before marking | Echo unchanged. Use marks for Continue, not revision truthiness. Exact distinction between never saved and saved all Pending is unavailable without history. |
+| AttendanceService.list() | GET /api/attendance returns {items} for a required range | Pass period.start and the day after period.end. Reload on class/week/month changes. Load detail directly for lessonId links outside the current period. |
+| AttendanceService.save() | PUT returns one refreshed lesson | Use the returned lesson immediately. Reload the matrix and balances on return. Failed saves retain the draft. Stale revisions require explicit discard and reload before editing again. |
+| ClassOption[] | GET /api/classes returns {items} for the tutor | Load independently via fetchClasses(), project id and name, keep empty classes and distinguish identical names by ID. |
+
+### Participant attendance history
+
+Every committed status transition in the attendance PUT appends one internal event with lesson, participant, authenticated actor, previous status, new status and database time. A new participant starts at PENDING. Returning to a permitted earlier status is a new transition. Repeated marks, note edits, delivery alone and creating an unmarked participant produce no event. A failed history write aborts attendance, delivery and prepaid writes together. Clients cannot supply audit metadata. The response shape is unchanged and there is no public history endpoint.
+
+See [Attendance history and integration checks](attendance-history.md) for migration order, access controls and concurrent billing protection.
+
+Deployment notes
+
+- The repository includes `20261227000000_align_tuition_billing_policies` for private prepaid policies, PER_SESSION, snapshots and billing. Deployment has not been verified. Older guards may cause 409 DATABASE_RULE_CONFLICT. Missing applicable PricingTerm returns 409 NO_PRICING. An existing snapshot (including zero) takes precedence, followed by an enrollment term, then the class default for the lesson day.
+
+### Shared prepaid synchronization deferred
+
+WM-54 still writes LESSON_CONSUMPTION and REVERSAL entries directly inside its Serializable attendance transaction. WM-55 displays the coverage, balance, billability and mark locks returned by WM-54. The Billing helper `syncPrepaidAttendance` is available but is not called by Attendance. Replacing the existing writer and coordinating enrollment locks with Billing are separate follow-up work. Never run both writers for the same transition.
+
+Rollback and concurrency have been exercised on disposable PostgreSQL with synthetic fixtures. The opt-in test first checks uncommitted lesson, participant and ledger writes, forces a failure, then compares a fresh database read with the original rows and balance before running the committing races. The separate integration/attendance-concurrency.ts script requires an already prepared disposable local attendance_test database, two past scheduled Flexible Private hourly/booked lessons with one pending participant each on the same enrollment and exactly one credit. Set ATTENDANCE_TEST_MODE=disposable-local, ATTENDANCE_TEST_URL (127.0.0.1 only), ATTENDANCE_TEST_TUTOR, ATTENDANCE_TEST_FIRST and ATTENDANCE_TEST_SECOND, then run `../node_modules/.bin/tsx src/tests/integration/attendance-concurrency.ts` from backend. It commits fixture changes. Never target shared data.
 
 ## 7. Tuition bills and offline payments (WM-33, WM-34)
+
+Issuance runs at Serializable isolation with up to two retries for confirmed serialization failures or deadlocks. The original preview revision remains mandatory. On 409 BILLING_CONFLICT reload the preview and review the updated charges before resubmitting. Do not automatically resubmit an uncertain payment or issuance.
 
 All routes in this section require a Tutor session and scope records to that tutor. Money is returned as whole-VND decimal strings. Amount inputs accept whole-VND strings or safe JSON integers.
 
@@ -251,7 +379,7 @@ All routes in this section require a Tutor session and scope records to that tut
 - The preview returns `attendancePending` for the selected class, students or enrollments, and billing period. This flag is true when a past, non-canceled lesson in that scope has Pending attendance. When issuing, the server rechecks attendance and returns `409 ATTENDANCE_PENDING` before creating any bills. This applies to all policies. Preview totals for fixed fees are independent of attendance.
 - Bill list status is UNPAID, PAID or VOID. view=payments lists recorded payments and filters month by payment date. The default bill view filters month by bill period and preserves unpaid bills for ended or archived students.
 - A payment requires the full bill total, a nonfuture paidAt and a method of CASH or BANK_TRANSFER. Use YYYY-MM-DD in Vietnam time or an ISO timestamp with an offset. An already paid or void bill returns 409. Paid bills and payments are immutable in P0.
-- Manual prepaid reasons are OPENING_BALANCE, MANUAL_CREDIT and MANUAL_ADJUSTMENT. A manual adjustment requires a description. Attendance-driven consumption and reversals are handled by the prepaid service and still need to be wired into the attendance transaction.
+- Manual prepaid reasons are OPENING_BALANCE, MANUAL_CREDIT and MANUAL_ADJUSTMENT. A manual adjustment requires a description. WM-54 retains its own attendance ledger writer pending shared prepaid integration (§6).
 
 ## 8. Dashboard, search, reports, and portal
 
@@ -310,11 +438,11 @@ Portal returns linked students' data for the selected month and their booking re
 | Invitation acceptance | Consume token and attach student access together |
 | Session creation/rescheduling | Check conflicts and write while preventing concurrent overlaps |
 | Booking approval | Lock request/slot, recheck schedule, create session, and resolve competing requests together |
-| Attendance update | Save current attendance, session completion, and audit entry together |
+| Attendance update | Save marks, completion and prepaid entries together. Append one history event per changed participant in the same transaction |
 | Payment creation/correction | Save payment state and audit entry together |
 
 These are required behaviors, not claims about existing database procedures. Choose database constraints and transactional functions with the database owner; application-level prechecks alone cannot prevent concurrent bookings.
 
-Prisma and its PostgreSQL adapter are configured, but the schema has no application models, business migrations, or indexes yet. Define models in `backend/prisma/schema.prisma` and commit versioned migrations under `backend/prisma/migrations/`. Implementation needs user/student links, students, sessions with frozen prices and make-up references, slots/bookings, attendance/audit, and payments/audit. Database setup must enforce one attendance per session, foreign keys, valid amounts, and invitation uniqueness; exact filenames and query indexes belong to the schema implementation. Authentication remains to be integrated.
+The current PostgreSQL models and migrations are in `backend/prisma`. Consult the implemented API sections above for current behavior and separate deployment requirements.
 
 Scheduling owns session prices and make-up links. Attendance owns presence/feedback. Finance provides one charge/balance calculation reused by reports, dashboard, and portal. Group classes, structured lesson plans, notifications, and AI reports are optional extensions; no endpoints for them are implied here.
