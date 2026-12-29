@@ -5,7 +5,7 @@ import { parseISO, toMinutes } from "../../lib/date";
 import { formatVND } from "../../lib/format";
 import { attendanceSummary, CLASSES, isPrivateLesson, lessonStudents, type Lesson, type SchedulingClass } from "./schedule-model";
 
-type Attendance = Record<string, "present" | "absent" | "pending">;
+type Mark = "present" | "absent" | "pending" | "no_show";
 type Props = {
   lesson: Lesson;
   classes?: SchedulingClass[];
@@ -21,10 +21,11 @@ export function LessonDetails({ lesson, original, classes = CLASSES, onClose, on
     if (guard.current) guard.current.request(action);
     else action();
   };
-  const students = lesson.participants?.length ? lesson.participants.map(p => p.studentName) : lessonStudents(lesson);
-  const recorded = Object.fromEntries(students.map((student) => [student,
-    lesson.absentStudents.includes(student) ? "absent" : lesson.presentStudents?.includes(student) ? "present" : "pending",
-  ])) as Attendance;
+  const students = lesson.participants?.length ? lesson.participants :
+    lessonStudents(lesson).map(studentName => ({ studentName, id: "", avatarPath: null, attendanceStatus: undefined }));
+  const attendanceUrl = "/tutor/attendance?" + new URLSearchParams({
+    lessonId: lesson.id, classId: lesson.classId, date: lesson.date,
+  });
   const duration = toMinutes(lesson.end ?? lesson.start) - toMinutes(lesson.start);
   const canManage = !lesson.readOnly && !lesson.availability && (lesson.status === "scheduled" || lesson.status === "makeup");
   return <Dialog open className="lesson-details" size="lg" title={classes.find((item) => item.id === lesson.classId)?.name ?? lesson.student}
@@ -47,10 +48,12 @@ export function LessonDetails({ lesson, original, classes = CLASSES, onClose, on
     <LessonNotes lessonId={lesson.availability ? "" : lesson.id} guard={guard}
       calendarParticipants={new Set(lesson.participants?.map(p => p.id))}>
       {(status, feedback, extra) => {
-        const rows = students.map((name, index) => {
-          const participant = lesson.participants?.[index];
-          return { key: participant?.id ?? String(index), name, avatarPath: participant?.avatarPath, mark: recorded[name],
-            item: participant ? feedback({ participantId: participant.id }) : {} };
+        const rows = students.map(({ id, studentName: name, avatarPath, attendanceStatus }, index) => {
+          const mark: Mark = attendanceStatus ? (attendanceStatus === "PRESENT" ? "present" :
+            attendanceStatus === "ABSENT" ? "absent" : attendanceStatus === "NO_SHOW" ? "no_show" : "pending") :
+            lesson.absentStudents.includes(name) ? "absent" : lesson.presentStudents?.includes(name) ? "present" : "pending";
+          return { key: id || String(index), name, avatarPath, mark,
+            item: id ? feedback({ participantId: id }) : {} };
         });
         for (const student of extra) {
           rows.push({ key: student.enrollmentId, name: student.studentName, avatarPath: null, mark: "pending", item: feedback(student) });
@@ -58,9 +61,12 @@ export function LessonDetails({ lesson, original, classes = CLASSES, onClose, on
         const hasFeedback = rows.some(r => r.item.action);
         return <Card as="section" aria-label="Lesson attendance" padding="sm" className="pw-radios">
           <div className="pw-stat__top">
-        <h3 className="heading">Attendance</h3>
-        {!lesson.availability && <a onClick={event => { event.preventDefault(); const url = event.currentTarget.href; protect(() => window.location.assign(url)); }} href={"/tutor/attendance?" + new URLSearchParams({ lessonId: lesson.id, classId: lesson.classId, date: lesson.date })}>Open attendance</a>}
-      </div>
+            <h3 className="heading">Attendance</h3>
+            {!lesson.availability && <a href={attendanceUrl} onClick={event => {
+              event.preventDefault();
+              protect(() => window.location.assign(attendanceUrl));
+            }}>Open attendance</a>}
+          </div>
           <p>{attendanceSummary(lesson) ?? "Attendance not recorded"}</p>
           {status}
           <div className="pw-tablewrap feedback-table">
@@ -73,7 +79,7 @@ export function LessonDetails({ lesson, original, classes = CLASSES, onClose, on
               <tbody>{rows.map(({ key, name, avatarPath, mark, item }) => <Fragment key={key}>
                 <tr className={item.editor ? "feedback-selected" : undefined}>
                   <td><div className="pw-table__session"><Avatar avatarPath={avatarPath} name={name} size="sm" /><span>{name}</span></div></td>
-                  <td>{mark === "pending" ? "Not recorded" : <StatusBadge status={mark} />}</td>
+                  <td>{mark === "pending" ? "Not recorded" : mark === "no_show" ? "No-show" : <StatusBadge status={mark} />}</td>
                   {hasFeedback && <td>{item.action}</td>}
                 </tr>
                 {item.editor && <tr className="feedback-expanded"><td colSpan={3}>{item.editor}</td></tr>}

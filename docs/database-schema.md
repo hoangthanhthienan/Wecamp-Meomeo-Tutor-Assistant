@@ -309,7 +309,7 @@ Participant, attendance, billability and frozen session price for one Enrollment
 | billability_override | boolean | nullable; null uses policy default, true/false is Tutor exception |
 | unit_rate_snapshot | bigint | nullable for non-session fee policy; otherwise immutable and >= 0 |
 | make_up_for_participant_id | UUID | nullable self FK |
-| note | text | nullable feedback visible to the authorized student |
+| note | text | nullable tutor text, visible to the authorized SELF student only when note_updated_at is set and the enrollment is eligible |
 | note_updated_at | timestamptz(6) | nullable server time of the last meaningful feedback change, no default or historical backfill |
 | created_at, updated_at | timestamptz | required |
 

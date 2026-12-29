@@ -1,4 +1,4 @@
-import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useId, useImperativeHandle, useRef, useState, type Ref, type ReactNode } from "react";
 import { Button, Card, ConfirmDialog, ToastRegion } from "../../components/ui";
 import { ApiError } from "../../services/api";
 import { feedbackTime, isSavedLesson, lessonNotes, type NoteRoster, type NoteStudent } from "../../services/lesson-note-service";
@@ -96,7 +96,7 @@ function Panel({ lessonId, guard, children, calendarParticipants, onSaved }: Pro
     };
   }, [dirty]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (pending) confirmation.current?.querySelector("button")?.focus();
     else if (editing) field.current?.focus();
     else if (restore.current) {

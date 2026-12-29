@@ -267,7 +267,7 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, reload, s
                   <div className="att-name">
                     <Badge tone={markTones[mark]}>{mark}</Badge>
                     {!editing && !stale && link && (
-                      <Button variant="secondary" onClick={() => select(link)}>
+                      <Button variant="secondary" onClick={() => noteGuard.current ? noteGuard.current.request(() => select(link)) : select(link)}>
                         Schedule make-up
                       </Button>
                     )}
@@ -299,7 +299,7 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, reload, s
         </>
       )}
       {error && <Banner tone="danger">{error}</Banner>}
-      {stale && <Button onClick={reload}>Discard draft and reload latest</Button>}
+      {stale && <Button onClick={() => noteGuard.current ? noteGuard.current.request(reload) : reload()}>Discard draft and reload latest</Button>}
       {!reason && !stale && (
         <div className="att-actions">
           {editable ? (

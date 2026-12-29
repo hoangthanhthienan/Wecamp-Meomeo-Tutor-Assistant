@@ -347,15 +347,19 @@ it("rejects a different lesson response and allows retry without disclosing serv
 });
 
 it("will only replace an attendance revision for the exact acknowledged feedback change", async () => {
-  const member = { studentId: "An", enrollmentId: "eAn", participantId: "An", note: null, attendanceStatus: "PENDING" };
+  const member = { studentId: "An", enrollmentId: "eAn", participantId: "An", note: null, noteUpdatedAt: null, attendanceStatus: "PENDING" };
   const original = { ...fixtures(new Date())[0], id: lessonId, revision: 1,
-    source: { revision: 1, participants: [member], delivered: false } };
+    source: { attendanceGuard: "original", revision: 1, participants: [member], delivered: false } };
   const latest = { ...original, revision: 2, source: { ...original.source, revision: 2,
     participants: [{ ...member, note: saved.note.text }] } };
   const edits = new Map([["eAn", saved]]);
   const service = { classes: [], list: vi.fn(), save: vi.fn(), detail: vi.fn().mockResolvedValue(latest) };
   expect(await reconcileFeedback(service, original, edits)).toBe(latest);
-  for (const change of [{ attendanceStatus: "ABSENT" }, { note: "Concurrent edit" }, { participantId: "other" }]) {
+  for (const change of [{ attendanceGuard: "changed" }, { status: "COMPLETED" }]) {
+    service.detail.mockResolvedValueOnce({ ...latest, source: { ...latest.source, ...change } });
+    await expect(reconcileFeedback(service, original, edits)).rejects.toThrow("Attendance changed");
+  }
+  for (const change of [{ attendanceStatus: "ABSENT" }, { note: "Concurrent edit" }, { noteUpdatedAt: "other" }, { participantId: "other" }]) {
     service.detail.mockResolvedValueOnce({ ...latest, source: { ...latest.source,
       participants: [{ ...latest.source.participants[0], ...change }] } });
     await expect(reconcileFeedback(service, original, edits)).rejects.toThrow("Attendance changed");
@@ -394,13 +398,13 @@ it("keeps one inline editor at the first, middle and last rows of a 36-student r
 
 it("maps provisional marks to persisted IDs despite order changes and rejects unexpected price changes", async () => {
   const base = fixtures(new Date())[0];
-  const a = { studentId: "An", enrollmentId: "eAn", participantId: null, note: null,
+  const a = { studentId: "An", enrollmentId: "eAn", participantId: null, note: null, noteUpdatedAt: null,
     attendanceStatus: "PENDING", unitRateSnapshot: null, effectiveRate: "17000" };
   const b = { ...a, studentId: "Mai", enrollmentId: "eMai", participantId: "p2" };
-  const original = { ...base, revision: 1, source: { revision: 1, participants: [a, b] },
+  const original = { ...base, revision: 1, source: { attendanceGuard: "original", revision: 1, participants: [a, b] },
     roster: [a, b].map(p => ({ ...base.roster[0], ...p, id: p.participantId ?? "new:" + p.enrollmentId })) };
   const created = { ...a, note: saved.note.text, participantId: "An", unitRateSnapshot: "17000" };
-  const latest = { ...original, revision: 2, source: { revision: 2, participants: [b, created] },
+  const latest = { ...original, revision: 2, source: { attendanceGuard: "original", revision: 2, participants: [b, created] },
     roster: [original.roster[1], { ...original.roster[0], id: "An" }] };
   const service = { classes: [], save: vi.fn(), list: vi.fn(), detail: vi.fn().mockResolvedValue(latest) };
   const edits = new Map([["eAn", saved]]);
@@ -486,4 +490,31 @@ it("limits an enrollment-specific 404 to the affected learner", async () => {
   click("Discard changes");
   type("Great");
   expect(disabled()).toBe(false);
+});
+
+it("retains the open feedback draft across attendance save and permits editing on a billed row", async () => {
+  vi.spyOn(lessonNotes, "list").mockResolvedValue(roster);
+  const save = vi.spyOn(lessonNotes, "save").mockResolvedValue(saved);
+  const now = new Date(2026, 5, 16, 18);
+  const base = fixtures(now).find(l => l.roster.length > 1)!;
+  const lesson = { ...base, id: lessonId, date: "2026-06-15", status: "Scheduled" as const,
+    roster: roster.students.map(s => ({ ...base.roster[0], id: s.studentId, studentId: s.studentId,
+      name: s.studentName, enrollmentId: s.enrollmentId, mark: "Pending" as const, linkedMakeUp: undefined })) };
+  const billed = { ...lesson, roster: lesson.roster.map(p => ({ ...p, source: {
+    markLockReason: "FINANCIAL_CONFLICT", prepaidRemaining: null,
+  } })) };
+  const service = { classes: vi.fn(), list: vi.fn(), detail: vi.fn(), save: vi.fn().mockResolvedValue(billed) };
+  const props = { now, service, onSaved: vi.fn(), back: vi.fn(), reload: vi.fn() };
+  const view = render(<LessonDetail lesson={lesson} {...props} />);
+  await open();
+  type(saved.note.text);
+  click("Mark remaining students present");
+  click("Save attendance");
+  await waitFor(() => expect(props.onSaved).toHaveBeenCalledWith(billed));
+  view.rerender(<LessonDetail lesson={billed} {...props} />);
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(saved.note.text);
+  click("Save note");
+  await screen.findByText("Feedback saved for An.");
+  expect(save).toHaveBeenCalledOnce();
+  expect(service.save).toHaveBeenCalledOnce();
 });

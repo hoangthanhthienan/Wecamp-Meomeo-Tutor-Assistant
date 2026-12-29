@@ -68,7 +68,7 @@ function fixture() {
       assert.equal(access.accessType, "SELF");
       if (where.lessonSessionId !== lesson || ![id(30), id(40)].includes(access.userId)) return [];
       const mine = access.userId === id(30);
-      return [{ noteUpdatedAt: mine ? participant.noteUpdatedAt : null, note: mine ? participant.note : "Classmate", enrollment: {
+      return [{ noteUpdatedAt: mine ? participant.noteUpdatedAt : day, note: mine ? participant.note : "Classmate", enrollment: {
         ...enrollments[mine ? 0 : 1], classId: id(8),
       }, lessonSession: { ...session, tutorId: tutor, classId: id(8), class: { name: "Piano", tutorId: tutor } } }];
     },
@@ -424,6 +424,7 @@ test("only meaningful feedback changes advance server time, shared with SELF", a
 test("legacy feedback remains undated until edited", async () => {
   const { service, request, participant, changes } = fixture();
   participant.note = body.text.trim();
+  assert.equal((await service.studentFeedback(id(30), lesson)).tutorNote, null);
   const same = await service.save(tutor, lesson, student, await request());
   assert.equal(same.students[0].noteUpdatedAt, null);
   assert.equal(changes.length, 0);

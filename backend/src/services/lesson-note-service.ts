@@ -1,3 +1,5 @@
+import { feedbackEligible, mayExpand, participationSelect, validMakeUps, writeConflict } from "./participation.js";
+import { needsRate } from "./attendance-rules.js";
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { toDbDate } from "./enrollment-rules.js";
@@ -41,7 +43,7 @@ async function context(tx: Tx, { tutorId, lessonId }: Scope) {
         name: true, classType: true, tuitionPolicy: true,
         enrollments: {
           where: { student: { tutorId } }, orderBy: { id: "asc" },
-          select: { id: true, startsOn: true, endsOn: true, createdAt: true,
+          select: { id: true, ...participationSelect, createdAt: true,
             student: { select: { id: true, fullName: true, status: true } } },
         },
       } },
@@ -61,21 +63,19 @@ async function context(tx: Tx, { tutorId, lessonId }: Scope) {
   // Reject inconsistent data before considering automatic roster expansion.
   const owned = new Set(cls.enrollments.map(e => e.id));
   if (existing.size !== participants.length || participants.some(p => !owned.has(p.enrollmentId))) missing();
-  const expand = lesson.rosterMode === "CLASS_ROSTER" && cls.classType !== "FLEXIBLE_PRIVATE" &&
-    !lesson.availabilitySlotId && !participants.some(p => p.makeUpForParticipantId) &&
-    lesson.status === "SCHEDULED" && (startsAt > new Date() || !participants.some(p =>
-      p.attendanceStatus !== "PENDING" || p._count.billItems || p._count.ledgerEntries));
+  const now = new Date();
+  const valid = await validMakeUps(tx, participants, now);
+  const expand = mayExpand(lesson, now);
   const seen = new Set<string>();
   const students = cls.enrollments.flatMap(e => {
     // Retention of attendance history alone cannot authorize feedback.
-    if (e.startsOn > day || (e.endsOn && e.endsOn < day)) return [];
     const participant = existing.get(e.id);
-    if (!participant && (!expand || e.student.status !== "ACTIVE" ||
-        (cls.classType === "WORKSHOP" && e.createdAt >= startsAt))) return [];
+    if (!feedbackEligible(e, startsAt, participant, valid, now)) return [];
+    if (!participant && (!expand || e.student.status !== "ACTIVE" || e.createdAt >= startsAt)) return [];
     if (seen.has(e.student.id)) conflict();
     seen.add(e.student.id);
     return [{ studentId: e.student.id, studentName: e.student.fullName, enrollmentId: e.id, participant,
-      eligibility: [lesson.classId, startsAt, e.startsOn, e.endsOn, cls.tuitionPolicy] }];
+      eligibility: [lesson.classId, startsAt, e.startsOn, e.endsOn, e.cancelledAt, e.participationEndsAt, e.student.status, participant?.makeUpForParticipantId, cls.tuitionPolicy] }];
   });
   return { pricing: { classId: lesson.classId, policy: cls.tuitionPolicy, day }, lessonId, tutorName: lesson.tutor.fullName, className: cls.name, startsAt, endsAt, topic, students };
 }
@@ -104,7 +104,7 @@ async function materialize(tx: Tx, scope: Scope, member: Member, input: Input, p
   const enrollmentId = member.enrollmentId;
   let unitRateSnapshot: bigint | null = null;
   // Match WM-54 needsRate. Never calculate or overwrite an existing snapshot.
-  if (!["FIXED_MONTHLY", "FIXED_COURSE_FEE", "ONE_TIME_WORKSHOP_FEE"].includes(policy)) {
+  if (needsRate(policy)) {
     const terms = await tx.pricingTerm.findMany({
       where: { classId, ...activePriceOn(day), AND: { OR: [{ enrollmentId }, { enrollmentId: null }] } },
       select: { enrollmentId: true, effectiveFrom: true, effectiveTo: true, amount: true },
@@ -136,7 +136,7 @@ async function update(tx: Tx, scope: Scope, member: Member, input: Input, pricin
       lessonSession: { tutorId: scope.tutorId, class: { tutorId: scope.tutorId } },
       enrollment: { studentId: member.studentId, student: { tutorId: scope.tutorId } },
     },
-    data: { note: input.text, noteUpdatedAt: new Date() },
+    data: { note: input.text, noteUpdatedAt: new Date(Math.max(Date.now(), +(p.noteUpdatedAt ?? 0) + 1)) },
     select: participantFields,
   });
   if (!saved || saved.id !== p.id || saved.enrollmentId !== member.enrollmentId || saved.note !== input.text) conflict();
@@ -159,8 +159,7 @@ export function createLessonNoteService(db: PrismaClient) {
       }, { isolationLevel: "Serializable" });
     } catch (error) {
       if (error instanceof ServiceError) throw error;
-      if (error && typeof error === "object" && "code" in error &&
-          (error.code === "P2034" || error.code === "P2002")) {
+      if (writeConflict(error) || (error as { code?: string })?.code === "P2002") {
         // Re-read after rollback with the full ownership and eligibility predicates.
         // Only acknowledge an identical result. Never replay a write over a winner.
         if (input && studentId) {
@@ -177,24 +176,26 @@ export function createLessonNoteService(db: PrismaClient) {
 
   async function studentFeedback(userId: string, lesson: string) {
     const lessonSessionId = identifier(lesson);
-    const rows = await db.lessonParticipant.findMany({
-      where: { lessonSessionId, enrollment: { student: { access: { some: { userId, accessType: "SELF" } } } } },
-      take: 2,
-      select: {
-        note: true, noteUpdatedAt: true,
-        enrollment: { select: { startsOn: true, endsOn: true, classId: true, student: { select: { tutorId: true } } } },
-        lessonSession: { select: { classId: true, tutorId: true, startsAt: true, endsAt: true, topic: true,
-          class: { select: { name: true, tutorId: true } }, tutor: { select: { fullName: true } } } },
-      },
-    });
-    if (rows.length !== 1) missing();
-    const { lessonSession: session, enrollment, note, noteUpdatedAt } = rows[0];
-    const day = toDbDate(localDay(session.startsAt));
-    if (session.classId !== enrollment.classId || session.tutorId !== enrollment.student.tutorId ||
-        session.class.tutorId !== session.tutorId || enrollment.startsOn > day ||
-        (enrollment.endsOn && enrollment.endsOn < day)) missing();
-    return { id: lessonSessionId, className: session.class.name, tutorName: session.tutor.fullName,
-      topic: session.topic, startsAt: session.startsAt, endsAt: session.endsAt, tutorNote: note, noteUpdatedAt: noteUpdatedAt?.toISOString() ?? null };
+    return db.$transaction(async tx => {
+      const rows = await tx.lessonParticipant.findMany({
+        where: { lessonSessionId, enrollment: { student: { access: { some: { userId, accessType: "SELF" } } } } },
+        take: 2,
+        select: {
+          id: true, makeUpForParticipantId: true, note: true, noteUpdatedAt: true,
+          enrollment: { select: { ...participationSelect, classId: true, student: { select: { tutorId: true, status: true } } } },
+          lessonSession: { select: { classId: true, tutorId: true, startsAt: true, endsAt: true, topic: true,
+            class: { select: { name: true, tutorId: true } }, tutor: { select: { fullName: true } } } },
+        },
+      });
+      if (rows.length !== 1) missing();
+      const { lessonSession: session, enrollment, note, noteUpdatedAt } = rows[0];
+      const now = new Date();
+      const valid = await validMakeUps(tx, rows, now);
+      if (session.classId !== enrollment.classId || session.tutorId !== enrollment.student.tutorId ||
+          session.class.tutorId !== session.tutorId || !feedbackEligible(enrollment, session.startsAt, rows[0], valid, now)) missing();
+      return { id: lessonSessionId, className: session.class.name, tutorName: session.tutor.fullName,
+        topic: session.topic, startsAt: session.startsAt, endsAt: session.endsAt, tutorNote: noteUpdatedAt ? note : null, noteUpdatedAt: noteUpdatedAt?.toISOString() ?? null };
+    }, { isolationLevel: "Serializable" });
   }
 
   return {

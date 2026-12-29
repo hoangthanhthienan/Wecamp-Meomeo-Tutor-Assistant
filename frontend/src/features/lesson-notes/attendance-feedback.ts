@@ -1,19 +1,11 @@
+import { ApiError } from "../../services/api";
 import type { Draft, Lesson } from "../attendance/rules";
 import type { AttendanceService } from "../attendance/service";
 import type { NoteStudent } from "../../services/lesson-note-service";
 
-// The WM-54 adapter retains the server DTO as source. Current WM-55 fixtures
-// have no server revision and keep their original save path.
-type Snapshot = Lesson & { source?: {
-  revision: string | number;
-  participants: { studentId: string; enrollmentId: string; participantId: string | null; note: string | null; unitRateSnapshot?: string | null; effectiveRate?: string | null }[];
-} };
-type Reader = AttendanceService & { detail?: (id: string) => Promise<Snapshot | undefined> };
-
-export async function reconcileFeedback(service: Reader, original: Snapshot, edits: Map<string, NoteStudent>) {
-  if (!edits.size || (!service.detail && !original.source)) return original;
-  const changed = new Error("Attendance changed. Review the latest lesson before saving. Your marks are still here.");
-  if (!service.detail) throw changed;
+export async function reconcileFeedback(service: AttendanceService, original: Lesson, edits: Map<string, NoteStudent>) {
+  if (!edits.size) return original;
+  const changed = new ApiError(409, "Attendance changed. Review the latest lesson before saving.", { code: "STALE_REVISION" });
   let latest;
   try {
     latest = await service.detail(original.id);
@@ -34,9 +26,9 @@ export async function reconcileFeedback(service: Reader, original: Snapshot, edi
     remaining.delete(p.enrollmentId);
     if (p.participantId === null) {
       // WM-54 resolves this provisional price before materializing the snapshot.
-      return { ...p, participantId: edit.participantId, unitRateSnapshot: p.effectiveRate, note: edit.note.text };
+      return { ...p, participantId: edit.participantId, unitRateSnapshot: p.effectiveRate, note: edit.note.text, noteUpdatedAt: edit.noteUpdatedAt };
     }
-    return { ...p, note: edit.note.text };
+    return { ...p, note: edit.note.text, noteUpdatedAt: edit.noteUpdatedAt };
   });
   // Persisted participants can move ahead of provisional ones in the DTO.
   const order = (a: { enrollmentId: string }, b: { enrollmentId: string }) => a.enrollmentId.localeCompare(b.enrollmentId);
@@ -51,7 +43,7 @@ export function remapDraft(original: Lesson, latest: Lesson, draft: Draft): Draf
   if (original === latest) return draft;
   const previous = new Map(original.roster.map(p => [p.enrollmentId, p]));
   const marks: Draft["marks"] = {};
-  const changed = new Error("The roster changed. Review attendance before saving. Your marks are still here.");
+  const changed = new ApiError(409, "The roster changed.", { code: "INVALID_ROSTER" });
   for (const p of latest.roster) {
     const old = previous.get(p.enrollmentId);
     if (!old || old.studentId !== p.studentId || !draft.marks[old.id] || marks[p.id]) throw changed;
