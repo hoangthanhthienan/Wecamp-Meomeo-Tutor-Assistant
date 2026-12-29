@@ -1,3 +1,4 @@
+import { validMakeUps, eligibleParticipant, beforeCutoff, hasHistoricalNote, participates, participationSelect, writeConflict } from "./participation.js";
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { localDay } from "./scheduling-plan.js";
@@ -8,7 +9,7 @@ import { billable, conflict, filters, needsRate, submission, supportsPrepaid, uu
 
 type Tx = Prisma.TransactionClient;
 const student = { id: true, fullName: true, status: true, tutorId: true } as const;
-const enrollment = { id: true, classId: true, startsOn: true, endsOn: true, createdAt: true, student: { select: student } } as const;
+const enrollment = { id: true, classId: true, ...participationSelect, createdAt: true, student: { select: student } } as const;
 const include = {
   class: { select: {
     tutorId: true, name: true, classType: true, tuitionPolicy: true, status: true,
@@ -34,13 +35,9 @@ function missing(): never {
   throw new ServiceError(404, "NOT_FOUND", "Lesson not found.");
 }
 
-function coversDay(member: Member, day: Date) {
-  return member.startsOn <= day && (!member.endsOn || member.endsOn >= day);
-}
-
-function hasHistory(p: Participant) {
+function hasHistory(p: Participant, start: Date) {
   // Only the filtered relations above determine active financial and make-up claims.
-  return p.attendanceStatus !== "PENDING" || p.note !== null || p.billabilityOverride !== null ||
+  return p.attendanceStatus !== "PENDING" || hasHistoricalNote(p, start) || p.billabilityOverride !== null ||
     p.makeUpForParticipantId !== null || p._count.billItems > 0 || p._count.ledgerEntries > 0 || p._count.makeUps > 0;
 }
 
@@ -52,8 +49,7 @@ function mayExpand(lesson: Lesson, now: Date) {
     p.attendanceStatus !== "PENDING" || p._count.billItems > 0 || p._count.ledgerEntries > 0);
 }
 
-function roster(lesson: Lesson, now: Date) {
-  const day = toDbDate(localDay(lesson.startsAt));
+function roster(lesson: Lesson, now: Date, valid: Set<string>) {
   const cls = lesson.class;
   const automatic = lesson.rosterMode === "CLASS_ROSTER" && cls.classType !== "FLEXIBLE_PRIVATE";
   const rows: { member: Member; participant?: Participant }[] = [];
@@ -65,27 +61,51 @@ function roster(lesson: Lesson, now: Date) {
         p.ledgerEntries.some(l => l.enrollmentId !== p.enrollmentId)) missing();
     existing.add(p.enrollmentId);
     // Current archival cannot establish whether a persisted student attended in the past.
-    if (!automatic || coversDay(p.enrollment, day) || hasHistory(p))
+    if (!beforeCutoff(p.enrollment, lesson.startsAt)) continue;
+    if (lesson.startsAt > now && p.enrollment.student.status !== "ACTIVE") continue;
+    if (eligibleParticipant(p.enrollment, lesson.startsAt, p, valid) ||
+        (!p.makeUpForParticipantId && lesson.startsAt <= now && hasHistory(p, lesson.startsAt)))
       rows.push({ member: p.enrollment, participant: p });
   }
   if (automatic && mayExpand(lesson, now)) {
     for (const e of cls.enrollments) {
       if (e.student.tutorId === lesson.tutorId && e.classId === lesson.classId && !existing.has(e.id) &&
-          e.student.status === "ACTIVE" && coversDay(e, day) &&
-          (cls.classType !== "WORKSHOP" || e.createdAt < lesson.startsAt))
+          e.student.status === "ACTIVE" && participates(e, lesson.startsAt) && e.createdAt < lesson.startsAt)
         rows.push({ member: e });
     }
   }
   return rows;
 }
 
-function represent(lesson: Lesson, balances: Map<string, number>, now: Date) {
+export async function archiveBlockers(tx: Tx, tutorId: string, studentId: string, now: Date) {
+  const lessons = await tx.lessonSession.findMany({
+    where: { tutorId, startsAt: { lte: now }, status: { not: "CANCELLED" },
+      class: { tutorId, enrollments: { some: { studentId, cancelledAt: null } } } },
+    include, orderBy: { startsAt: "asc" },
+  });
+  const valid = await validMakeUps(tx, lessons.flatMap(l => l.participants), now);
+  return lessons.flatMap(lesson => {
+    const rows = roster(lesson, now, valid).filter(r => r.member.student.id === studentId &&
+      (!r.participant || eligibleParticipant(r.member, lesson.startsAt, r.participant, valid)));
+    if (!rows.length) return [];
+    const ongoing = lesson.status === "SCHEDULED" && now < lesson.endsAt;
+    const pending = rows.filter(r => !r.participant || r.participant.attendanceStatus === "PENDING");
+    if (!ongoing && !pending.length) return [];
+    if (!ongoing && pending.some(({ member, participant: p }) => p?.billItems.length || p?.makeUps.length ||
+        (needsRate(lesson.class.tuitionPolicy) && p?.unitRateSnapshot == null &&
+          resolvePrice(lesson.class.pricingTerms, toDbDate(localDay(lesson.startsAt)), member.id) === null)))
+      throw new ServiceError(409, "ATTENDANCE_BLOCKED", "Resolve locked attendance or missing pricing in " + lesson.class.name + " on " + localDay(lesson.startsAt) + " before archiving.");
+    return [{ lessonId: lesson.id, className: lesson.class.name, startsAt: lesson.startsAt, endsAt: lesson.endsAt, ongoing }];
+  });
+}
+
+function represent(lesson: Lesson, balances: Map<string, number>, now: Date, valid: Set<string>) {
   const { id, classId, startsAt, endsAt, status, rosterMode, updatedAt } = lesson;
   const { classType, tuitionPolicy, name, pricingTerms } = lesson.class;
   const delivered = status === "COMPLETED";
   const prepaid = supportsPrepaid(classType, tuitionPolicy);
   const day = toDbDate(localDay(startsAt));
-  const rows = roster(lesson, now).map(({ member, participant: p }) => {
+  const rows = roster(lesson, now, valid).map(({ member, participant: p }) => {
     const attendanceStatus = p?.attendanceStatus ?? "PENDING";
     const override = p?.billabilityOverride ?? null;
     const consumption = p?.ledgerEntries[0]?.id;
@@ -103,7 +123,8 @@ function represent(lesson: Lesson, balances: Map<string, number>, now: Date) {
       studentName: member.student.fullName, attendanceStatus, markLockReason, note: p?.note ?? null,
       makeUpForParticipantId: p?.makeUpForParticipantId ?? null, originalLessonId: p?.makeUpFor?.lessonSessionId ?? null,
       activeMakeUp: linked ? { lessonId: linked.lessonSessionId, participantId: linked.id } : null,
-      makeUpEligible: delivered && endsAt <= now && attendanceStatus === "ABSENT" && !linked &&
+      makeUpEligible: delivered && endsAt <= now && attendanceStatus === "ABSENT" && !linked && !p?.makeUpForParticipantId &&
+        member.student.status === "ACTIVE" && !member.participationEndsAt && participates(member, startsAt) &&
         ["FIXED_PRIVATE", "FLEXIBLE_PRIVATE"].includes(classType) && !["ARCHIVED", "COMPLETED"].includes(lesson.class.status),
       prepaidRemaining: prepaid ? balances.get(member.id) ?? 0 : null, prepaidCovered: !!consumption,
       billabilityOverride: override, billable: billable(tuitionPolicy, attendanceStatus, delivered, override, !!consumption),
@@ -114,7 +135,7 @@ function represent(lesson: Lesson, balances: Map<string, number>, now: Date) {
   });
   // Exclude wall-clock eligibility and credits purchased for other sessions from the revision.
   const state = rows.map(({ p, member, rate, consumption }) => [
-    member.id, member.student.id, member.student.status, member.startsOn, member.endsOn,
+    member.id, member.student.id, member.student.status, member.startsOn, member.endsOn, member.participationEndsAt, member.cancelledAt,
     p?.id, p?.updatedAt, p?.attendanceStatus, p?.note, p?.billabilityOverride, p?.makeUpForParticipantId,
     p?.makeUps.map(m => m.id), p?.unitRateSnapshot?.toString(), rate?.toString(), consumption,
     p?.billItems.map(item => item.id).sort(), p?._count.billItems, p?._count.ledgerEntries, p?._count.makeUps,
@@ -131,13 +152,14 @@ async function read(tx: Tx, tutorId: string, where: Prisma.LessonSessionWhereInp
   const lessons = await tx.lessonSession.findMany({
     where: { ...where, tutorId, class: { tutorId } }, include, orderBy: [{ startsAt: "asc" }, { id: "asc" }],
   });
+  const valid = await validMakeUps(tx, lessons.flatMap(l => l.participants), now);
   const ids = lessons.filter(l => supportsPrepaid(l.class.classType, l.class.tuitionPolicy))
-    .flatMap(l => roster(l, now).map(r => r.member.id));
+    .flatMap(l => roster(l, now, valid).map(r => r.member.id));
   const totals = ids.length ? await tx.prepaidSessionLedger.groupBy({
     by: ["enrollmentId"], where: { enrollmentId: { in: [...new Set(ids)] } }, _sum: { deltaSessions: true },
   }) : [];
   const balances = new Map(totals.map(t => [t.enrollmentId, t._sum.deltaSessions ?? 0]));
-  return lessons.map(l => represent(l, balances, now));
+  return lessons.map(l => represent(l, balances, now, valid));
 }
 
 async function one(tx: Tx, tutorId: string, id: string, now: Date) {
@@ -157,6 +179,8 @@ async function write(tx: Tx, tutorId: string, id: string, input: ReturnType<type
       throw new ServiceError(400, "INVALID_ROSTER", "Submit the complete current roster.");
     const note = mark.note === undefined ? value.note : mark.note;
     const changed = mark.attendanceStatus !== value.attendanceStatus;
+    if (changed && mark.attendanceStatus === "PENDING" && (member.participationEndsAt || member.student.status === "ARCHIVED"))
+      conflict("A closed enrollment cannot return to pending attendance.", "ARCHIVED_STUDENT");
     if (changed && value.markLockReason === "ARCHIVED_STUDENT")
       conflict("Cannot record a first attendance mark for an archived student.", "ARCHIVED_STUDENT");
     if (changed && value.markLockReason === "MAKEUP_CONFLICT") conflict("An active make-up depends on this absence.", "MAKEUP_CONFLICT");
@@ -168,7 +192,7 @@ async function write(tx: Tx, tutorId: string, id: string, input: ReturnType<type
     if ((!p || changed || completing) && needsRate(result.tuitionPolicy)) {
       requirePrice(rate);
     }
-    return { p, member, mark, note, consume, reverse, consumption, update, rate };
+    return { p, member, mark, previous: value.attendanceStatus, note, consume, reverse, consumption, update, rate };
   });
   if (!completing && changes.every(c => !c.update)) return result;
 
@@ -177,7 +201,8 @@ async function write(tx: Tx, tutorId: string, id: string, input: ReturnType<type
   await tx.lessonSession.update({ where: { id, tutorId }, data: {
     updatedAt: new Date(Math.max(+now, +lesson.updatedAt + 1)), ...(completing && { status: "COMPLETED" }),
   } });
-  for (const { p, member, mark, note, consume, reverse, consumption, update, rate } of changes) {
+  const events: Prisma.AttendanceAuditEventCreateManyInput[] = [];
+  for (const { p, member, mark, previous, note, consume, reverse, consumption, update, rate } of changes) {
     let participantId = p?.id;
     const data = { attendanceStatus: mark.attendanceStatus, note };
     if (!p) {
@@ -187,8 +212,19 @@ async function write(tx: Tx, tutorId: string, id: string, input: ReturnType<type
       participantId = created.id;
     } else if (update || (completing && p.unitRateSnapshot === null && rate !== null)) {
       await tx.lessonParticipant.update({ where: { id: p.id, lessonSessionId: id }, data: {
-        ...data, ...((completing || mark.attendanceStatus !== p.attendanceStatus) && p.unitRateSnapshot === null && rate !== null && { unitRateSnapshot: rate }),
+        ...data,
+        // Do not promote an unchanged preparation note to historical evidence
+        // through a mark or snapshot-only write. The lesson revision still advances.
+        ...(p.note && p.note === note && p.updatedAt < lesson.startsAt && { updatedAt: p.updatedAt }),
+        ...((completing || mark.attendanceStatus !== p.attendanceStatus) && p.unitRateSnapshot === null && rate !== null && { unitRateSnapshot: rate }),
       } });
+    }
+    if (previous !== mark.attendanceStatus) {
+      if (!participantId) conflict("Missing participant for attendance history.");
+      events.push({
+        lessonSessionId: id, lessonParticipantId: participantId, changedByUserId: tutorId,
+        previousAttendanceStatus: previous, newAttendanceStatus: mark.attendanceStatus,
+      });
     }
     if (consume || reverse) {
       if (!participantId) conflict("Missing participant for prepaid entry.");
@@ -199,6 +235,8 @@ async function write(tx: Tx, tutorId: string, id: string, input: ReturnType<type
       } });
     }
   }
+  // Keep events local to this attempt. Any failed insert aborts marks, delivery and ledger writes.
+  if (events.length) await tx.attendanceAuditEvent.createMany({ data: events });
   return (await one(tx, tutorId, id, now)).result;
 }
 
@@ -221,8 +259,8 @@ export function createAttendanceService(db: PrismaClient, clock = () => new Date
           return await db.$transaction(tx => write(tx, tutorId, id, input, clock()), { isolationLevel: "Serializable", maxWait: 10_000, timeout: 60_000 });
         } catch (error) {
           const code = (error as { code?: string })?.code;
-          if (code === "P2034" && attempt < 2) continue;
-          if (code === "P2034" || code === "P2002" || code === "P2025")
+          if (writeConflict(error) && attempt < 2) continue;
+          if (writeConflict(error) || code === "P2002" || code === "P2025")
             conflict("Attendance changed. Reload and retry.", "STALE_REVISION");
           if (error instanceof Error && /Session rate snapshot does not match policy/i.test(error.message))
             conflict("The database rejected the session rate snapshot for this policy.", "DATABASE_RULE_CONFLICT");

@@ -19,6 +19,7 @@ const day = new Date("2024-02-29");
 async function detail(): Promise<LessonDto> {
   const enrollments = ["ARCHIVED", "ACTIVE"].map(status => ({
     id: crypto.randomUUID(), classId, startsOn: day, endsOn: day,
+    createdAt: new Date("2024-02-27T00:00Z"), participationEndsAt: null, cancelledAt: null,
     student: { tutorId, id: crypto.randomUUID(), fullName: "Mai", status },
   }));
   const enrollment = enrollments[0];
@@ -147,4 +148,67 @@ it("maps every class label and handles unavailable lessons without raw error tex
   open("lessonId=" + id);
   await screen.findByText(/Lesson unavailable/);
   expect(screen.queryByText("internal details")).toBeNull();
+});
+
+async function showTuition(policy: LessonDto["tuitionPolicy"], overrides: Partial<LessonDto["participants"][number]>, delivered = true) {
+  const dto = await detail();
+  const row = { ...dto.participants[0], attendanceStatus: "PRESENT", markLockReason: null, billable: false, ...overrides };
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({
+    ...dto, tuitionPolicy: policy, participants: [row], delivered, status: delivered ? "COMPLETED" : "SCHEDULED",
+  }));
+  vi.stubGlobal("fetch", fetch);
+  const user = open("lessonId=" + id);
+  await screen.findByText(row.studentName);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  return { user, fetch };
+}
+
+const chargeLabel = /^(Billable|Not billable|Covered by .+)$/;
+it.each([
+  ["FIXED_MONTHLY", "Covered by monthly tuition"],
+  ["FIXED_COURSE_FEE", "Covered by course fee"],
+  ["ONE_TIME_WORKSHOP_FEE", "Covered by workshop fee"],
+] as const)("shows coverage for %s only outside correction mode", async (policy, label) => {
+  const { user, fetch } = await showTuition(policy, {});
+  expect(screen.getByText(chargeLabel).textContent).toBe(label);
+  await user.click(screen.getByText("Correct attendance"));
+  await user.click(screen.getByRole("radio", { name: "Absent" }));
+  expect(screen.queryByText(chargeLabel)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it.each(["PER_SESSION", "PER_ATTENDED_SESSION", "PER_SCHEDULED_SESSION", "PER_BOOKED_SESSION", "HOURLY"] as const)(
+  "uses the saved server decision for %s, including overrides", async policy => {
+    await showTuition(policy, { attendanceStatus: "ABSENT", billable: true, billabilityOverride: true });
+    expect(screen.getByText(chargeLabel).textContent).toBe("Billable");
+    cleanup();
+    await showTuition(policy, { billable: false, billabilityOverride: false });
+    expect(screen.getByText(chargeLabel).textContent).toBe("Not billable");
+  },
+);
+
+it("keeps pending marks and unconfirmed delivery free of final charge labels", async () => {
+  await showTuition("FIXED_MONTHLY", { attendanceStatus: "PENDING" });
+  expect(screen.getByText("Pending")).toBeTruthy();
+  expect(screen.queryByText(chargeLabel)).toBeNull();
+  cleanup();
+  await showTuition("HOURLY", {}, false);
+  expect(screen.queryByText(chargeLabel)).toBeNull();
+});
+
+it("keeps actual prepaid coverage and a zero remaining balance visible", async () => {
+  await showTuition("HOURLY", { prepaidCovered: true, prepaidRemaining: 0 });
+  expect(screen.getByText(/One prepaid session used.*Remaining: 0/)).toBeTruthy();
+  expect(screen.queryByText(chargeLabel)).toBeNull();
+});
+
+it("preserves financial and linked make-up warnings", async () => {
+  await showTuition("PER_SESSION", { billable: true, markLockReason: "FINANCIAL_CONFLICT" });
+  expect(screen.getByText(/Already billed · attendance locked/)).toBeTruthy();
+  expect(screen.getByText("Billable")).toBeTruthy();
+  cleanup();
+  await showTuition("PER_SESSION", { attendanceStatus: "ABSENT", markLockReason: "MAKEUP_CONFLICT",
+    activeMakeUp: { participantId: crypto.randomUUID(), lessonId: crypto.randomUUID() } });
+  expect(screen.getByText(/This absence is linked to a make-up/)).toBeTruthy();
+  expect(screen.getByText("Not billable")).toBeTruthy();
 });

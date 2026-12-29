@@ -1,3 +1,4 @@
+import { validMakeUps, beforeCutoff, hasHistoricalNote, participates, participationSelect } from "./participation.js";
 import type { AttendanceStatus, BillItemType, LessonStatus, PaymentMethod, Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../config/prisma.js";
 import { ServiceError } from "./service-error.js";
@@ -66,7 +67,7 @@ const lessonInclude = {
     },
   },
   makeUpFor: { select: { lessonSession: { select: { startsAt: true } } } },
-  enrollment: { select: { startsOn: true, endsOn: true } },
+  enrollment: { select: participationSelect },
   // Only charges and prepaid credits that still count.
   billItems: { where: { voidedAt: null }, select: { id: true } },
   ledgerEntries: { where: { reason: "LESSON_CONSUMPTION", reversals: { none: {} } }, select: { id: true } },
@@ -82,18 +83,19 @@ type ParticipantRow = Prisma.LessonParticipantGetPayload<{ include: typeof lesso
 export function isStudentLesson(
   row: Pick<
     ParticipantRow,
-    "attendanceStatus" | "note" | "billabilityOverride" | "makeUpForParticipantId" | "billItems" | "ledgerEntries"
+    "attendanceStatus" | "note" | "updatedAt" | "billabilityOverride" | "makeUpForParticipantId" | "billItems" | "ledgerEntries"
   > & {
     enrollment: { startsOn: Date; endsOn: Date | null };
     lessonSession: { startsAt: Date };
   },
 ): boolean {
-  const day = localParts(row.lessonSession.startsAt).date;
-  const { startsOn, endsOn } = row.enrollment;
-  if (day >= isoDate(startsOn) && (!endsOn || day <= isoDate(endsOn))) return true;
+  const start = row.lessonSession.startsAt;
+  if (!beforeCutoff(row.enrollment, start)) return false;
+  if (participates(row.enrollment, start)) return true;
+  if (start > new Date()) return false;
   return (
     row.attendanceStatus !== "PENDING" ||
-    row.note !== null ||
+    hasHistoricalNote(row, start) ||
     row.billabilityOverride !== null ||
     row.makeUpForParticipantId !== null ||
     row.billItems.length > 0 ||
@@ -246,7 +248,7 @@ export function createStudentPortalService(db: Db = prisma) {
     async linkStatus(userId: string) {
       const [profiles, enrollments] = await Promise.all([
         db.studentAccess.count({ where: { userId } }),
-        db.enrollment.count({ where: mineWhere(userId) }),
+        db.enrollment.count({ where: { ...mineWhere(userId), cancelledAt: null, participationEndsAt: null } }),
       ]);
       return { linked: profiles > 0, enrollmentCount: enrollments };
     },
@@ -263,7 +265,8 @@ export function createStudentPortalService(db: Db = prisma) {
         include: lessonInclude,
         orderBy: [{ lessonSession: { startsAt: "asc" } }, { id: "asc" }],
       });
-      return { items: rows.filter(isStudentLesson).map(toLessonView) };
+      const valid = await validMakeUps(db, rows, new Date());
+      return { items: rows.filter(row => row.makeUpForParticipantId ? valid.has(row.id) : isStudentLesson(row)).map(toLessonView) };
     },
 
     async bills(userId: string, query: { classId?: unknown }) {

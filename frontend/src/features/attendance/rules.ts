@@ -66,6 +66,17 @@ export function supportsPrepaid(l: Lesson) {
   );
 }
 
+// Only describe a saved, resolved mark. Prepaid coverage has its own message.
+export function tuitionLabel(policy: TuitionPolicy, row: ParticipantDto): string | null {
+  if (row.attendanceStatus === "PENDING" || row.prepaidCovered) return null;
+  switch (policy) {
+    case "FIXED_MONTHLY": return "Covered by monthly tuition";
+    case "FIXED_COURSE_FEE": return "Covered by course fee";
+    case "ONE_TIME_WORKSHOP_FEE": return "Covered by workshop fee";
+    default: return row.billable ? "Billable" : "Not billable";
+  }
+}
+
 export const noShowPolicy: Record<Lesson["policy"], string> = {
   PER_SESSION: "Billable if delivered",
   HOURLY: "Billable if delivered",

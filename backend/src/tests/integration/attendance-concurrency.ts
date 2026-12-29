@@ -44,7 +44,8 @@ try {
       where: { id: ids[0], tutorId: tutor }, include: { participants: { orderBy: { id: "asc" } } },
     });
     const ledger = await tx.prepaidSessionLedger.findMany({ where: { enrollmentId }, orderBy: { id: "asc" } });
-    return { lesson, ledger, balance: ledger.reduce((sum, row) => sum + row.deltaSessions, 0) };
+    const events = await tx.attendanceAuditEvent.findMany({ where: { lessonSessionId: ids[0] }, orderBy: { id: "asc" } });
+    return { lesson, ledger, events, balance: ledger.reduce((sum, row) => sum + row.deltaSessions, 0) };
   }
   const before = await snapshot(db);
   const failure = new Error("Intentional failure before attendance commit");
@@ -56,6 +57,7 @@ try {
         await run(tx);
         const during = await snapshot(tx);
         assert.equal(during.lesson.status, "COMPLETED");
+        assert.equal(during.events.length, before.events.length + 1);
         assert.equal(during.lesson.participants[0].attendanceStatus, "PRESENT");
         assert.equal(during.lesson.participants[0].note, "rollback probe");
         assert.equal(during.balance, before.balance - 1);

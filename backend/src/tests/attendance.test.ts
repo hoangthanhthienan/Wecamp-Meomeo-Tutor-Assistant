@@ -12,7 +12,7 @@ function member(startsOn = day, endsOn: Date | null = null) {
     student: { id: randomUUID(), status: "ACTIVE", fullName: "Student", tutorId } };
 }
 function participant(enrollment = member()) {
-  return { id: randomUUID(), enrollment, enrollmentId: enrollment.id, lessonSessionId: id,
+  return { id: randomUUID(), updatedAt: now, enrollment, enrollmentId: enrollment.id, lessonSessionId: id,
     _count: { ledgerEntries: 0, billItems: 0, makeUps: 0 },
     unitRateSnapshot: 9007199254740993n as bigint | null, billabilityOverride: null as boolean | null,
     makeUpForParticipantId: null as string | null, attendanceStatus: "PENDING", note: null as string | null,
@@ -30,8 +30,10 @@ function fixture(clock = now) {
       enrollments: [p.enrollment], pricingTerms: [{ amount: 500n, effectiveFrom: day, effectiveTo: null as Date | null,
         enrollmentId: null as string | null }] } };
   const entries: Entry[] = [];
+  const events: unknown[] = [];
   const state = { occurrences: [lesson], snapshotFailure: null as Error | null, balance: 1, attempts: 0, fail: false, conflicts: 0, writes: 0, queries: [] as unknown[] };
   const tx = {
+    attendanceAuditEvent: { createMany({ data }: { data: unknown[] }) { events.push(...data); } },
     lessonSession: {
       findMany(args: { where: { tutorId: string; id?: string; class: { tutorId: string }; classId?: string } }) {
         state.queries.push(args);
@@ -42,6 +44,13 @@ function fixture(clock = now) {
       update({ data }: { data: object }) { state.writes++; Object.assign(lesson, data); },
     },
     lessonParticipant: {
+      findMany() {
+        return [{ ...p, lessonSession: lesson, makeUpFor: {
+          enrollmentId: p.enrollmentId, attendanceStatus: "ABSENT", makeUpForParticipantId: null,
+          lessonSession: { tutorId, classId, status: "COMPLETED", startsAt: new Date("2026-01-01T01:00Z"), endsAt: new Date("2026-01-01T02:00Z") },
+          makeUps: [{ id: p.id }],
+        } }];
+      },
       delete() { assert.fail("Attendance must not delete a participant"); },
       deleteMany() { assert.fail("Attendance must not delete participants"); },
       update({ where, data }: { where: { id: string }; data: object }) {
@@ -84,7 +93,7 @@ function fixture(clock = now) {
   const save = async (attendanceStatus: AttendanceStatus, delivered = true, note?: string | null) =>
     service.save(tutorId, id, { revision: (await detail()).revision, delivered,
       participants: [{ participantId: p.id, attendanceStatus, note }] });
-  return { service, detail, save, lesson, p, entries, state };
+  return { service, detail, save, lesson, p, entries, events, state };
 }
 
 test("list scopes tutor, date, class, status and stable sort; returns pending and cancelled", async () => {
@@ -229,6 +238,7 @@ test("active make-up and billed history prevent mark corrections; cancelled link
 test("included vs additional make-up keeps snapshot and explicit override", async () => {
   for (const additional of [false, true]) {
     const { p, save, entries } = fixture();
+    p.enrollment.startsOn = new Date("2026-01-01");
     p.makeUpForParticipantId = randomUUID();
     p.billabilityOverride = additional;
     p.unitRateSnapshot = additional ? 40n : 0n;
@@ -320,6 +330,7 @@ test("PER_SESSION maps legacy snapshot rejection at persistence and propagates o
 test("included PER_SESSION make-up preserves zero and consumes no credit", async () => {
   const { p, state, save, entries } = perSession();
   state.balance = 1;
+  p.enrollment.startsOn = new Date("2026-01-01");
   p.makeUpForParticipantId = randomUUID();
   p.unitRateSnapshot = 0n;
   p.billabilityOverride = false;
@@ -579,4 +590,35 @@ test("WM-55 partial save, delivery with pending, reopen and mark remaining prese
   assert.equal(saved.status, "COMPLETED");
   assert.deepEqual(saved.progress, { marked: 3, total: 3 });
   assert.deepEqual(saved.participants.map(row => row.attendanceStatus), ["ABSENT", "PRESENT", "PRESENT"]);
+});
+
+test("participant history records real transitions only, including repeated corrections", async () => {
+  const { save, events, p } = fixture();
+  await save("PENDING", false, "Private note");
+  await save("PRESENT", false);
+  await save("PRESENT", true);
+  await save("PRESENT", true, "Another note");
+  await save("PRESENT");
+  await save("ABSENT");
+  await save("PENDING");
+  await save("PRESENT");
+  assert.deepEqual(events, [
+    ["PENDING", "PRESENT"], ["PRESENT", "ABSENT"], ["ABSENT", "PENDING"], ["PENDING", "PRESENT"],
+  ].map(([previousAttendanceStatus, newAttendanceStatus]) => ({
+    lessonSessionId: id, lessonParticipantId: p.id, changedByUserId: tutorId,
+    previousAttendanceStatus, newAttendanceStatus,
+  })));
+});
+
+test("only a later Vietnam day can use the original absence beyond a natural end", async () => {
+  const { allowsMakeUp, participates } = await import("../services/participation.js");
+  const member = { startsOn: new Date("2026-01-01"), endsOn: new Date("2026-01-31") };
+  const original = new Date("2026-01-28T16:30Z");
+  const next = new Date("2026-02-03T02:00Z");
+  assert.equal(participates(member, next), false);
+  assert.equal(allowsMakeUp(member, original, next), true);
+  assert.equal(allowsMakeUp(member, original, new Date("2026-01-28T16:59Z")), false);
+  assert.equal(allowsMakeUp(member, new Date("2026-02-01"), next), false);
+  assert.equal(allowsMakeUp({ ...member, participationEndsAt: next }, original, next), false);
+  assert.equal(allowsMakeUp({ ...member, cancelledAt: original }, original, next), false);
 });

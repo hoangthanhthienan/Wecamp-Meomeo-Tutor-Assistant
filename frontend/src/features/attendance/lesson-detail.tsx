@@ -21,6 +21,7 @@ import {
   draftFor,
   handoff,
   noShowPolicy,
+  tuitionLabel,
   readOnly,
   statuses,
   type Draft,
@@ -193,6 +194,7 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, reload, s
           {l.roster.toSorted(compareStudents).map((p) => {
             const mark = draft.marks[p.id];
             const link = handoff(l, p);
+            const label = completed && !editing && p.source ? tuitionLabel(l.policy, p.source) : null;
             return (
               <div
                 key={p.id}
@@ -211,8 +213,7 @@ export function LessonDetail({ lesson: l, now, service, back, onSaved, reload, s
                     )}
                     {p.source?.markLockReason === "ARCHIVED_STUDENT" && <small>Archived student · marking unavailable.</small>}
                     {p.source?.markLockReason === "FINANCIAL_CONFLICT" && <small>Already billed · attendance locked.</small>}
-                    {p.source && completed && !editing && !p.source.prepaidCovered &&
-                      <small>{p.source.billable ? "Billable" : "Not billable"}</small>}
+                    {label && <small>{label}</small>}
                     {p.source && (p.source.prepaidCovered || p.source.prepaidRemaining !== null) && (
                       <small>
                         {p.source.prepaidCovered ? "One prepaid session used." : "No prepaid session used."}
