@@ -50,9 +50,13 @@ function fixture() {
 }
 test('AC-08.01 rescheduling one occurrence updates only its ID', async () => {
   const f = fixture();
+  Object.assign(f.original.class, { name: 'English conversation' });
   await f.service.reschedule(tutor, lessonId, { ...interval, requestId, scope: 'one' });
   assert.equal(f.writes.filter(w => w.kind === 'update').length, 1);
   assert.equal(f.original.startsAt.toISOString(), '2090-01-02T02:00:00.000Z');
+  const notices = f.writes.find(w => w.kind === 'notification')!.data as { body: string; resourcePath: string }[];
+  assert.equal(notices[0].body, 'English conversation: Lessons rescheduled. 04/01/2090, 09:00 – 04/01/2090, 10:00.');
+  assert.equal(notices[0].resourcePath, '/student/schedule');
 });
 test('AC-08.02 cancellation writes no finance; request replay changes nothing twice', async () => {
   const f = fixture();
@@ -266,7 +270,7 @@ test('calendar reload preserves class/student details, shared recurring series a
   assert.deepEqual(result.items.map(item => item.seriesId), ['creation-event', 'creation-event', 'legacy-series']);
   assert.deepEqual(result.availability.map(slot => slot.classId), [classId, null]);
   const include = queries.find(query => query.kind === 'lessons')!.include;
-  assert.deepEqual(include, { class: { select: { name: true, classType: true, status: true } }, participants: { include: { enrollment: { select: { student: { select: { id: true, fullName: true } } } }, makeUpFor: { select: { lessonSessionId: true, lessonSession: { select: { startsAt: true } } } } } } });
+  assert.deepEqual(include, { class: { select: { name: true, classType: true, status: true } }, participants: { include: { enrollment: { select: { student: { select: { id: true, fullName: true, access: { where: { accessType: 'SELF' }, take: 1, select: { user: { select: { avatarPath: true } } } } } } } }, makeUpFor: { select: { lessonSessionId: true, lessonSession: { select: { startsAt: true } } } } } } });
   const where = { tutorId: tutor, startsAt: { lt: new Date('2090-01-31T17:00Z') }, endsAt: { gt: new Date('2089-12-31T17:00Z') } };
   assert.deepEqual(queries.find(query => query.kind === 'lessons')!.where, where);
   assert.deepEqual(queries.find(query => query.kind === 'availability')!.where, { ...where, isOpen: true });

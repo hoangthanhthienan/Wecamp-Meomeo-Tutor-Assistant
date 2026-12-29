@@ -43,8 +43,8 @@ export function LessonDetails({ lesson, original, classes = CLASSES, onClose, on
         {!lesson.availability && <a href={"/tutor/attendance?" + new URLSearchParams({ lessonId: lesson.id, classId: lesson.classId, date: lesson.date })}>Open attendance</a>}
       </div>
       <p>{attendanceSummary(lesson) ?? "Attendance not recorded"}</p>
-      <Table caption="Student attendance" rowKey="name" rows={students.map((name) => ({ name }))} columns={[
-        { key: "name", header: "Student", render: ({ name }) => <div className="pw-table__session"><Avatar name={name} size="sm" /><span>{name}</span></div> },
+      <Table caption="Student attendance" rowKey="name" rows={students.map((name, index) => ({ name, avatarPath: lesson.participants?.[index]?.avatarPath }))} columns={[
+        { key: "name", header: "Student", render: ({ name, avatarPath }) => <div className="pw-table__session"><Avatar avatarPath={avatarPath} name={name} size="sm" /><span>{name}</span></div> },
         { key: "attendance", header: "Attendance", render: ({ name }) => recorded[name] === "pending" ? "Not recorded" : <StatusBadge status={recorded[name]} /> },
       ]} />
     </Card>

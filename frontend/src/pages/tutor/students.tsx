@@ -61,7 +61,7 @@ const columns: TableColumn<Student>[] = [
     strong: true,
     render: (student) => (
       <span style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
-        <Avatar name={student.fullName} size="sm" />
+        <Avatar avatarPath={student.avatarPath} name={student.fullName} size="sm" />
         {student.fullName}
         <StudentBadges student={student} />
       </span>
@@ -82,7 +82,7 @@ const narrowColumns: TableColumn<Student>[] = [
     render: (student) => (
       <span style={{ display: "grid", gap: "var(--space-1)" }}>
         <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2)" }}>
-          <Avatar name={student.fullName} size="sm" />
+          <Avatar avatarPath={student.avatarPath} name={student.fullName} size="sm" />
           {student.fullName}
           <StudentBadges student={student} />
         </span>
@@ -123,7 +123,12 @@ export function StudentsPage({ initialStudentId }: { initialStudentId?: string }
     listStudents()
       .then((data) => {
         setStudents(data);
-        if (initialStudentId) setEditing(data.find(s => s.id === initialStudentId) ?? null);
+        if (initialStudentId) {
+          const student = data.find(s => s.id === initialStudentId);
+          if (!student) setActionError("This student record is no longer available.");
+          else if (new URLSearchParams(window.location.search).has("classId")) setEnrolling(student);
+          else setEditing(student);
+        }
         setStatus("ready");
       })
       .catch(() => setStatus("error"));
